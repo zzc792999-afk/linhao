@@ -2,67 +2,239 @@
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>学霸聊天室</title>
 <style>
-*{box-sizing:border-box}body{margin:0;background:#dfe7e3;color:#1c322e;font:15px "Microsoft YaHei",sans-serif}
-main{max-width:840px;margin:auto;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#eff2f0}
-header,footer{background:#fff;padding:14px 18px}header,form,.tools{display:flex;align-items:center;gap:10px}
-h1{font-size:19px;margin:0 auto 0 0}a{text-decoration:none;font-size:25px;color:inherit}small,time{color:#587269;font-size:12px}
-#log{flex:1;overflow:auto;padding:16px}article{display:flex;gap:10px;margin:0 0 17px}.mine{flex-direction:row-reverse;text-align:right}
-b{background:#285f53;color:white;width:38px;height:38px;display:grid;place-items:center;border-radius:12px}section{max-width:78%;min-width:0}
-p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0 0;background:white;border-radius:2px 13px 13px;padding:10px 14px;line-height:1.6;text-align:left;width:fit-content}
-.mine p{background:#b6ef9e;margin-left:auto;border-radius:13px 2px 13px 13px}
-input,textarea,button{font:inherit;border:1px solid #ccd7d1;border-radius:9px;padding:10px;background:white;color:inherit}
-input{width:118px;padding:6px}textarea{resize:none;flex:1;min-width:0}button{cursor:pointer}form button,#new{background:#207553;color:white}.tools{margin-bottom:10px;flex-wrap:wrap}.tools button{border:none;padding:3px;font-size:19px}
-#new{align-self:center}#hint{color:#9b442a;text-align:center}#empty{text-align:center;color:#60746c;margin:15vh auto}
+*{box-sizing:border-box}body{margin:0;background:#dce6df;color:#1b3831;font:15px "Microsoft YaHei",sans-serif}
+main{max-width:960px;margin:auto;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#f1f4f1}
+header,footer,nav{background:white;padding:12px 16px}header,nav,form,.tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+header{background:#143f36;color:white}header a{color:white;text-decoration:none;font-size:22px}h1{margin:0 auto 0 0;font-size:18px}nav{border-bottom:1px solid #dce6df}
+button,input,select,textarea{font:inherit;font-size:14px;color:inherit;border:1px solid #cedad3;background:white;padding:8px;border-radius:9px;max-width:100%}
+button{cursor:pointer}button:hover{background:#e1efe7}button:disabled{opacity:.55}select{flex:1;min-width:90px}button.primary{color:white;background:#157353;border-color:#157353}
+#log{overflow:auto;flex:1;padding:16px}article{display:flex;gap:9px;margin-bottom:16px}.mine{flex-direction:row-reverse;text-align:right}
+.avatar{color:white;background:#376b5d;border:0;font-weight:bold;width:38px;height:38px;padding:0;flex-shrink:0}.avatar:hover{background:#214b41}
+section{max-width:78%;min-width:0}small,#typing{font-size:12px;color:#527067}
+.bubble{background:white;border-radius:2px 14px 14px;padding:11px 14px;margin-top:4px;text-align:left;overflow-wrap:anywhere;white-space:pre-wrap;width:fit-content;line-height:1.55}
+.mine .bubble{margin-left:auto;background:#b9efab;border-radius:14px 2px 14px 14px}
+.bubble img,.bubble audio{display:block;width:100%;max-width:min(310px,58vw)}.bubble audio{width:58vw}
+blockquote{margin:0 0 6px;border-left:3px solid #7da494;padding-left:8px;font-size:13px;color:#476256}
+.tools{margin-bottom:8px;gap:5px}.tools button{border:0;padding:6px}#nick{width:104px}
+textarea{flex:1;resize:none;min-width:0}#note{color:#a04225;overflow-wrap:anywhere}#typing,#note{padding:0 12px}
+dialog{border:none;border-radius:16px;max-width:92vw;width:380px;color:inherit}dialog::backdrop{background:#12292377}
+dialog button{margin:4px}dialog p{overflow-wrap:anywhere}#jump{align-self:center}#empty{text-align:center;color:#627b71;padding:10vh 0}
+@media(max-width:520px){nav,footer,header{padding:9px}nav{gap:5px}nav button{font-size:13px;padding:7px 5px}.tools{gap:2px}#log{padding:10px}}
 </style>
-<main><header><a href="/" aria-label="返回首页">‹</a><h1>学霸聊天室</h1><small id="status">连接中</small></header>
-<div id="log" role="log"></div><button id="new" hidden>查看新消息 ↓</button>
-<footer><div class="tools"><input id="name" placeholder="你的昵称" maxlength="16" aria-label="昵称"><small>全班可见 · 保留最近 200 条</small></div>
-<div id="hint" role="status"></div><form><textarea rows="2" placeholder="发消息，Shift + 回车换行" maxlength="500" required></textarea><button>发送</button></form></footer></main>
+<main>
+<header><a href="/" aria-label="首页">‹</a><h1>学霸聊天室</h1><span id="status">连接中</span></header>
+<nav><select id="rooms" aria-label="会话"></select><button id="create">建群</button><button id="people">成员</button><button id="sound">提示音关</button><button id="manage" hidden>禁言名单</button></nav>
+<div id="log" role="log"></div><button id="jump" hidden>查看新消息 ↓</button>
+<small id="privacy" hidden style="padding:6px 14px;background:#fff4d8;color:#684717">私聊记录可由班级管理员在后台查看</small><div id="typing"></div><div id="note" role="status"></div>
+<footer><div class="tools"><input id="nick" maxlength="16" placeholder="你的昵称"><button id="emoji">😊 表情</button><button id="photo">图片</button><button id="mic">录音</button><button id="file">音频</button><button id="at">@</button></div>
+<input type="file" id="choose" hidden><form><textarea rows="2" maxlength="500" placeholder="输入消息，回车发送"></textarea><button class="primary">发送</button></form>
+<small id="tip">点消息可回复或撤回，点头像可私聊</small></footer>
+</main><dialog><div id="menu"></div><button id="close">关闭</button></dialog>
 <script>
-const $=selector=>document.querySelector(selector);
-const log=$('#log'),nick=$('#name'),box=$('textarea'),more=$('#new'),form=$('form');
-nick.value=localStorage.getItem('studyNick')||'';
-nick.onchange=()=>localStorage.setItem('studyNick',nick.value.trim());
-for(const emoji of ['😂','👍','🐔','❤️','😭']){
- const btn=document.createElement('button');btn.textContent=emoji;
- btn.onclick=()=>{box.setRangeText(emoji,box.selectionStart,box.selectionEnd,'end');box.focus()};
- $('.tools').append(btn);
+const $=q=>document.querySelector(q), log=$('#log'),nick=$('#nick'),box=$('textarea'),rooms=$('#rooms'),menu=$('#menu'),dialog=$('dialog');
+const say=t=>$('#note').textContent=t;
+const make=(tag,text='')=>{const n=document.createElement(tag);n.textContent=text;return n};
+let me,stream,admin=false,users=[],room='main',messages=[],reply,mention,media='',busy=false,recording,clock,audio,typingTimer,lastType=0,revision=0;
+const unread=new Map(),titles=new Map(),drafts=new Map();
+nick.value=localStorage.studyNick||'';
+async function api(path='',body){
+ const r=await fetch('/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+ const data=await r.json();if(!r.ok)throw Error(data.error||'请求失败');return data;
 }
-const messages=new Map();
-function bottom(){log.scrollTop=log.scrollHeight;more.hidden=true}
-more.onclick=bottom;
-log.onscroll=()=>{if(log.scrollHeight-log.scrollTop-log.clientHeight<45)more.hidden=true};
-function render(items,initial=false){
- const follow=initial||log.scrollHeight-log.scrollTop-log.clientHeight<60||items.some(m=>m.mine);
- for(const m of items)messages.set(m.id,m);
- const sorted=[...messages.values()].sort((a,b)=>a.id-b.id).slice(-200);
- messages.clear();log.replaceChildren();
- if(!sorted.length)log.innerHTML='<div id="empty">还没人发言，来打个招呼吧！</div>';
- for(const m of sorted){
-  messages.set(m.id,m);
-  const row=document.createElement('article');if(m.mine)row.className='mine';
-  row.innerHTML='<b></b><section><small></small><p></p></section>';
-  row.querySelector('b').textContent=Array.from(m.name)[0];
-  row.querySelector('small').textContent=m.name+' · '+new Date(m.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
-  row.querySelector('p').textContent=m.text;log.append(row);
+function option(id,title){
+ titles.set(id,title);
+ let opt=Array.from(rooms.options).find(o=>o.value===id);
+ if(!opt){opt=new Option(title,id);rooms.add(opt)}
+ opt.textContent=title+(unread.has(id)?' ('+unread.get(id)+')':'');
+}
+function openMenu(title){
+ menu.replaceChildren(make('strong',title),make('p'));if(!dialog.open)dialog.showModal();
+}
+function action(label,fn){
+ const btn=make('button',label);
+ btn.onclick=async()=>{dialog.close();try{await fn()}catch(e){say(e.message)}};
+ menu.append(btn);
+}
+$('#close').onclick=()=>dialog.close();
+function privateRoom(user){
+ const id=[me,user.id].sort().join('.');
+ option(id,'私聊 · '+user.name+' '+user.id.slice(-4));switchRoom(id);
+}
+function tag(user){mention=user.id;box.value+='@'+user.name+' ';preview();box.focus()}
+function person(user){
+ openMenu(user.name+' · '+user.id.slice(-4));
+ if(user.id!==me){
+  action('私聊',()=>privateRoom(user));action('@ 提醒',()=>tag(user));
+  if(admin)action('禁言 1 小时',async()=>{await api('admin/chat',{action:'mute',target:user.id,name:user.name,enable:true});say('已禁言一小时')});
  }
- if(follow)bottom();else more.hidden=false;
 }
-const stream=new EventSource('/api/chat');
-stream.addEventListener('presence',e=>$('#status').textContent=e.data+' 人在线');
-stream.addEventListener('history',e=>render(JSON.parse(e.data),true));
-stream.onmessage=e=>render([JSON.parse(e.data)]);
-stream.onerror=()=>$('#status').textContent='正在重连…';
-box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
-form.onsubmit=async e=>{
- e.preventDefault();if(box.disabled)return;
- if(!nick.value.trim()){nick.focus();$('#hint').textContent='请先填写昵称';return}
- box.disabled=true;$('#hint').textContent='';
- try{
-  const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nick.value,text:box.value})});
-  const m=await r.json();if(!r.ok)throw Error(m.error);
-  render([m]);box.value='';
- }catch(err){$('#hint').textContent=err.message}
- finally{box.disabled=false;box.focus()}
+function people(at){
+ openMenu(at?'选择要提醒的人':'在线成员 · 点击昵称操作');
+ for(const u of users){
+  if(u.id===me)continue;
+  if(at&&room.includes('.')&&!room.split('.').includes(u.id))continue;
+  action(u.name+' '+u.id.slice(-4),()=>at?tag(u):person(u));
+ }
+ if(!menu.querySelector('button'))menu.append(make('p','暂无其他在线成员'));
+}
+$('#people').onclick=()=>people(false);$('#at').onclick=()=>people(true);
+$('#manage').onclick=async()=>{
+ try{const data=await api('admin/chat');openMenu('当前禁言 · 点击解除');
+ for(const [id,u] of Object.entries(data.muted))if(u.until>Date.now())action(u.name+' '+id.slice(-4),async()=>{await api('admin/chat',{action:'mute',target:id,enable:false});say('已解除禁言')});
+ if(!menu.querySelector('button'))menu.append(make('p','当前无人被禁言'));
+ }catch(e){say(e.message)}
 };
+function preview(){
+ const tip=$('#tip');tip.textContent=[reply?'回复 '+reply.name:'',mention?'已添加提醒':'',media?'附件待发送':''].filter(Boolean).join(' · ');
+ if(tip.textContent){const clear=make('button','取消引用和附件');clear.onclick=()=>{reply=mention=null;media='';preview()};tip.append(clear)}
+ else tip.textContent=room.includes('.')?'私聊记录管理员可查看 · 身份随浏览器保存':'全班可见 · 点消息回复或撤回，点头像私聊';
+}
+function messageMenu(m){
+ openMenu(m.name);
+ action('引用回复',()=>{reply=m;preview();box.focus()});
+ if(!m.mine)action('私聊',()=>privateRoom({id:m.author,name:m.name}));
+ if(m.mine&&Date.now()-m.time<120000)action('撤回',async()=>{await api('chat',{room,id:m.id,action:'recall'});await refresh()});
+ if(admin&&!room.includes('.'))action('删除消息',async()=>{if(confirm('删除这条群消息？')){await api('admin/chat',{room,id:m.id,action:'delete'});await refresh()}});
+}
+function bottom(){log.scrollTop=log.scrollHeight;$('#jump').hidden=true}
+$('#jump').onclick=bottom;
+function draw(follow){
+ const top=log.scrollTop;
+ const playing=new Map(Array.from(log.querySelectorAll('audio')).map(a=>[a.dataset.key,a]));
+ log.replaceChildren();
+ if(!messages.length){const empty=make('div','还没有消息，打个招呼吧！');empty.id='empty';log.append(empty)}
+ for(const m of messages){
+  const row=make('article'),section=make('section'),bubble=make('div'),avatar=make('button',Array.from(m.name)[0]);
+  avatar.className='avatar';avatar.onclick=()=>person({id:m.author,name:m.name});
+  if(m.mine)row.className='mine';
+  const meta=make('small',m.name+' · '+new Date(m.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+(m.mention===me?' · 提到了你':''));
+  bubble.className='bubble';
+  if(m.reply){const old=messages.find(x=>x.id===m.reply);bubble.append(make('blockquote',old?old.name+'：'+(old.text||'附件').slice(0,65):'原消息已移除'))}
+  if(m.media){
+   const item=playing.get(String(m.id))||make(m.media.startsWith('data:image/')?'img':'audio');
+   if(item.tagName==='AUDIO'){item.controls=true;item.onclick=e=>e.stopPropagation()}else item.onload=()=>{if(follow)bottom()};
+   if(!item.src)item.src=m.media;item.dataset.key=m.id;bubble.append(item);
+  }
+  bubble.append(document.createTextNode(m.text));
+  meta.onclick=bubble.onclick=()=>messageMenu(m);
+  section.append(meta,bubble);row.append(avatar,section);log.append(row);
+ }
+ if(follow)bottom();else{log.scrollTop=top;$('#jump').hidden=false}
+}
+async function refresh(force=false){
+ const version=++revision;
+ try{
+  const data=await api('chat?room='+encodeURIComponent(room));
+  if(version!==revision)return;
+  messages=data.messages;
+  draw(force||log.scrollHeight-log.scrollTop-log.clientHeight<60);
+  if(data.until>Date.now())say('禁言至 '+new Date(data.until).toLocaleTimeString());
+ }catch(e){say(e.message)}
+}
+function switchRoom(id){
+ rooms.value=room;
+ if(recording||busy){say('请先结束当前操作');return}
+ drafts.set(room,{text:box.value,reply,mention,media});
+ room=id;rooms.value=id;$('#privacy').hidden=!id.includes('.');unread.delete(id);option(id,titles.get(id));
+ const draft=drafts.get(room)||{};
+ box.value=draft.text||'';reply=draft.reply;mention=draft.mention;media=draft.media||'';
+ log.replaceChildren();messages=[];say('');$('#typing').textContent='';preview();refresh(true);
+}
+rooms.onchange=()=>switchRoom(rooms.value);
+$('#create').onclick=async()=>{
+ const text=prompt('创建全班可加入的群聊，最多 20 字');if(!text)return;
+ try{const g=await api('chat',{action:'create',text});option(g.id,g.name);switchRoom(g.id)}catch(e){say(e.message)}
+};
+$('#sound').onclick=async()=>{
+ if(audio){await audio.close();audio=null;$('#sound').textContent='提示音关';return}
+ audio=new AudioContext();await audio.resume();$('#sound').textContent='提示音开';
+};
+function ring(){
+ if(!audio)return;const tone=audio.createOscillator(),volume=audio.createGain();
+ volume.gain.setValueAtTime(.1,audio.currentTime);volume.gain.exponentialRampToValueAtTime(.001,audio.currentTime+.28);
+ tone.frequency.value=850;tone.connect(volume).connect(audio.destination);tone.start();tone.stop(audio.currentTime+.3);
+}
+function connect(){
+ stream?.close();stream=new EventSource('/api/chat?action=live&name='+encodeURIComponent(nick.value));
+ stream.onopen=async()=>{
+  const data=await api('chat?action=init');
+  for(const g of data.rooms)option(g.id,g.name);
+  refresh(true);
+ };
+ stream.onerror=()=>$('#status').textContent='正在重连…';
+ stream.addEventListener('presence',e=>{users=JSON.parse(e.data);$('#status').textContent=users.length+' 人在线'});
+ stream.addEventListener('group',e=>{const g=JSON.parse(e.data);option(g.id,g.name)});
+ stream.addEventListener('moderation',()=>{say('');refresh()});
+ stream.addEventListener('typing',e=>{
+  const m=JSON.parse(e.data);if(m.room!==room||m.author===me)return;
+  $('#typing').textContent=m.name+' 正在输入…';clearTimeout(typingTimer);typingTimer=setTimeout(()=>$('#typing').textContent='',2800);
+ });
+ stream.addEventListener('change',e=>{
+  const m=JSON.parse(e.data);
+  if(m.room===room)refresh();
+  if(m.name&&m.author!==me){
+   if(m.room!==room){unread.set(m.room,(unread.get(m.room)||0)+1);option(m.room,titles.get(m.room)||'私聊 · '+m.name);say(m.name+' 发来新消息，请在顶部切换会话')}
+   if(m.mention===me)say(m.name+' 提到了你');ring();
+  }
+ });
+}
+nick.onchange=()=>{localStorage.studyNick=nick.value.trim();if(me)connect()};
+box.oninput=()=>{if(nick.value.trim()&&Date.now()-lastType>1600){lastType=Date.now();api('chat',{action:'typing',room,name:nick.value}).catch(()=>{})}};
+$('#emoji').onclick=()=>{
+ openMenu('表情与贴纸');
+ for(const emoji of ['😂','👍','🥹','😭','🐔','🐼','❤️','🤡','😎','🎉','🤝','👀'])action(emoji,()=>{box.setRangeText(emoji,box.selectionStart,box.selectionEnd,'end');box.focus()});
+ for(const id of ['panda','chicken','rednose','penguin','pig']){
+  const img=make('img');img.width=64;img.src='/assets/mascots-v1/'+id+'.svg';img.onload=()=>{img.onclick=()=>{const canvas=make('canvas');canvas.width=224;canvas.height=200;canvas.getContext('2d').drawImage(img,0,0,224,200);media=canvas.toDataURL();dialog.close();preview()}};menu.append(img);
+ }
+};
+function attach(file){
+ if(file.size>614400){say('附件请控制在 600 KB 内');return}
+ const reader=new FileReader(),target=room;
+ reader.onload=()=>{if(room===target){media=reader.result.replace(/;codecs=[^;]+;/,';');preview();say('')}};
+ reader.readAsDataURL(file);
+}
+function pick(type){const input=$('#choose');input.value='';input.accept=type;input.click()}
+$('#photo').onclick=()=>pick('image/*');$('#file').onclick=()=>pick('audio/*');
+$('#choose').onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ if(file.type.startsWith('image/')&&file.size>614400){
+  try{
+   const img=await createImageBitmap(file),scale=Math.min(1,1280/Math.max(img.width,img.height));
+   const c=make('canvas');c.width=img.width*scale;c.height=img.height*scale;
+   c.getContext('2d').drawImage(img,0,0,c.width,c.height);img.close();
+   c.toBlob(attach,'image/jpeg',.75);
+  }catch{say('无法读取图片，请换一张')}
+ }else attach(file);
+};
+$('#mic').onclick=async()=>{
+ if(recording){if(recording.state==='recording')recording.stop();return}
+ if(!navigator.mediaDevices?.getUserMedia||!window.MediaRecorder){say('当前浏览器无法直接录音，可选择已有音频');pick('audio/*');return}
+ let source;
+ try{
+  source=await navigator.mediaDevices.getUserMedia({audio:true});
+  const rec=new MediaRecorder(source,{audioBitsPerSecond:32000}),chunks=[];
+  rec.ondataavailable=e=>chunks.push(e.data);
+  rec.onstop=()=>{clearTimeout(clock);source.getTracks().forEach(t=>t.stop());recording=null;$('#mic').textContent='录音';attach(new Blob(chunks,{type:rec.mimeType.split(';')[0]}))};
+  rec.start();recording=rec;$('#mic').textContent='停止录音';clock=setTimeout(()=>{if(rec.state==='recording')rec.stop()},60000);
+ }catch{source?.getTracks().forEach(t=>t.stop());say('录音失败，请检查麦克风权限')}
+};
+box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();$('form').requestSubmit()}};
+$('form').onsubmit=async e=>{
+ e.preventDefault();if(busy||recording)return;
+ if(!nick.value.trim()){say('先填写昵称');nick.focus();return}
+ if(!box.value.trim()&&!media)return;
+ busy=true;box.disabled=true;say('');
+ try{
+  await api('chat',{room,name:nick.value,text:box.value,media,reply:reply?.id,mention});
+  box.value='';reply=mention=null;media='';preview();await refresh(true);
+ }catch(e){say(e.message)}
+ finally{busy=false;box.disabled=false;box.focus()}
+};
+async function start(){
+ const data=await api('chat?action=init');me=data.me;
+ for(const g of data.rooms)option(g.id,g.name);
+ preview();connect();
+ admin=(await api('admin/session')).authenticated;$('#manage').hidden=!admin;
+}
+start().catch(e=>say('连接失败，请刷新页面。'+e.message));
 </script></html>

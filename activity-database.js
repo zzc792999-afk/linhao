@@ -35,6 +35,7 @@ export function activityStore(query){
   ...memeStore(query),
   ...weeklyStore(query),
   setting,saveSetting,
+  chatInboxes:()=>rows("SELECT key,value FROM class_settings WHERE substr(key,1,12)='study_inbox_'"),
   async compareSetting(key,previous,value){
    const result=previous===null
     ? await query('INSERT INTO class_settings(key,value) VALUES($1,$2) ON CONFLICT(key) DO NOTHING',[key,value])

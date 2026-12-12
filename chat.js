@@ -1,45 +1,155 @@
+import {createHash,randomUUID} from 'node:crypto';
+
+const idFor=owner=>createHash('sha256').update('study:'+owner).digest('hex').slice(0,24);
+const validId=id=>typeof id==='string' && /^[a-f0-9]{24}$/.test(id);
+const clean=value=>typeof value==='string'?value.trim():'';
+const main={id:'main',name:'学霸聊天室'};
+const services=new WeakMap();
+
 export function createChat(db,readJson){
+  if(services.has(db))return services.get(db);
   const clients=new Map();
-  const key='study_chat_v1';
-  function publish(event,payload){
-    for(const [response,owner] of clients){
-      const data=event==='message'?visible(payload,owner):payload;
-      if(response.writableLength>1048576){response.destroy();continue}
-      response.write('event: '+event+'\ndata: '+JSON.stringify(data)+'\n\n');
+  const rooms=async()=>[main,...JSON.parse(await db.setting('study_rooms','[]'))];
+  const roomKey=id=>id==='main'?'study_chat_v1':'study_room_'+id;
+  const muted=async()=>JSON.parse(await db.setting('study_mutes','{}'));
+  function event(type,data,audience){
+    for(const [res,user] of clients){
+      if(audience&&!audience.includes(user.id))continue;
+      if(res.writableLength>1048576){res.destroy();continue}
+      res.write('event: '+type+'\ndata: '+JSON.stringify(data)+'\n\n');
     }
   }
-  function visible({owner,...message},viewer){
-    return {...message,mine:viewer===owner};
+  function presence(){
+    event('presence',[...new Map([...clients.values()].map(u=>[u.id,u])).values()]);
   }
-  function presence(){publish('presence',new Set(clients.values()).size)}
+  function visible(m,me){
+    const {owner,...rest}=m;
+    const author=owner?idFor(owner):m.author;
+    return {...rest,author,mine:author===me};
+  }
   let queue=Promise.resolve();
-  return async function chat(req,res,owner,send){
-    if(req.method==='GET'){
-      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store'});
-      clients.set(res,owner);
+  function serialize(fn){
+    const task=queue.then(fn);
+    queue=task.catch(()=>{});
+    return task;
+  }
+  async function chat(req,res,owner,send){
+    const me=idFor(owner);
+    const url=new URL(req.url,'http://localhost');
+    const admin=url.pathname==='/api/admin/chat';
+    const get=req.method==='GET';
+    if(!get&&req.method!=='POST')return send(405,{error:'请求方式错误'});
+    const b=get?Object.fromEntries(url.searchParams):await readJson(req,900000);
+    if(!b)return send(400,{error:'缺少参数'});
+    const fail=error=>send(400,{error});
+    if(admin){
+      if(get&&b.action==='conversations'){
+        const pairs=new Map();
+        for(const row of await db.chatInboxes()){
+          const ownerId=row.key.slice(12);
+          for(const contact of JSON.parse(row.value)){
+            const participants=contact.id.split('.');
+            if(participants.length!==2||!participants.every(validId)||!participants.includes(ownerId))continue;
+            const names=pairs.get(contact.id)||{};
+            names[participants.find(id=>id!==ownerId)]=contact.name.replace(/^私聊 · /,'');
+            pairs.set(contact.id,names);
+          }
+        }
+        const list=Array.from(pairs,([id,names])=>({id,title:id.split('.').map(user=>names[user]||user.slice(-4)).join(' ↔ ')}));
+        return send(200,{list});
+      }
+      if(get&&b.action==='records'){
+        if(!/^[a-f0-9]{24}\.[a-f0-9]{24}$/.test(b.room||''))return fail('请选择私聊会话');
+        const records=JSON.parse(await db.setting(roomKey(b.room),'[]'));
+        return send(200,{records:records.map(m=>visible(m,me))});
+      }
+      if(get)return send(200,{muted:await muted()});
+      if(b.action==='mute'&&validId(b.target)){
+        return serialize(async()=>{
+          const list=await muted();
+          if(b.enable)list[b.target]={name:clean(b.name).slice(0,16),until:Date.now()+3600000};
+          else delete list[b.target];
+          await db.saveSetting('study_mutes',JSON.stringify(list));
+          event('moderation',{},[b.target]);
+          send(200,{ok:true});
+        });
+      }
+      if(b.action!=='delete')return fail('请选择管理操作');
+    }
+    if(get&&b.action==='init'){
+      const inbox=JSON.parse(await db.setting('study_inbox_'+me,'[]'));
+      return send(200,{me,rooms:[...await rooms(),...inbox]});
+    }
+    if(get&&b.action==='live'){
+      res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Accel-Buffering':'no'});
+      clients.set(res,{id:me,name:clean(b.name).slice(0,16)||'同学'});
       const timer=setInterval(()=>res.write(': alive\n\n'),15000);
       res.on('close',()=>{clearInterval(timer);clients.delete(res);presence()});
-      presence();
-      try{
-        const history=JSON.parse(await db.setting(key,'[]'));
-        res.write('event: history\ndata: '+JSON.stringify(history.map(m=>visible(m,owner)))+'\n\n');
-      }catch{res.destroy()}
-      return;
+      presence();return;
     }
-    if(req.method!=='POST')return send(405,{error:'请求方式有误'});
-    const body=await readJson(req,8192);
-    const name=String(body?.name||'').trim(),text=String(body?.text||'').trim();
-    if(!name||name.length>16||!text||text.length>500)return send(400,{error:'昵称限 1–16 字，消息限 1–500 字'});
-    const task=queue.then(async()=>{
+    const room=b.room||'main';
+    const members=typeof room==='string'?room.split('.'):[];
+    const dm=members.length===2&&members.every(validId)&&members[0]<members[1]&&members.includes(me);
+    if(!dm&&!(await rooms()).some(r=>r.id===room))return send(403,{error:'无法进入此会话'});
+    if(admin&&dm)return send(403,{error:'仅可管理群消息'});
+    const key=roomKey(room);
+    if(get){
+      const messages=JSON.parse(await db.setting(key,'[]'));
+      return send(200,{messages:messages.map(m=>visible(m,me)),until:(await muted())[me]?.until||0});
+    }
+    const name=clean(b.name),text=clean(b.text);
+    const audience=dm?members:undefined;
+    return serialize(async()=>{
+      if(!admin&&b.action!=='recall'&&(await muted())[me]?.until>Date.now())return send(403,{error:'禁言期间无法发言'});
+      if(b.action==='create'){
+        const list=await rooms();
+        if(!text||text.length>20||list.length>=31||list.some(r=>r.name===text))return fail('群名须为 1–20 字且不能重复，最多新建 30 个群');
+        const group={id:randomUUID(),name:text};
+        await db.saveSetting('study_rooms',JSON.stringify([...list.slice(1),group]));
+        event('group',group);return send(201,group);
+      }
+      if(b.action==='typing'){
+        event('typing',{room,author:me,name:name.slice(0,16)},audience);
+        return send(200,{ok:true});
+      }
       const raw=await db.setting(key,null);
       const messages=JSON.parse(raw||'[]');
-      const message={owner,name,text,id:(messages.at(-1)?.id||0)+1,time:Date.now()};
-      messages.push(message);
-      if(!await db.compareSetting(key,raw,JSON.stringify(messages.slice(-200))))return send(409,{error:'群消息已更新，请重新发送'});
-      publish('message',message);
-      send(201,visible(message,owner));
+      let message;
+      if(b.action==='recall'||admin){
+        const index=messages.findIndex(m=>m.id===b.id);
+        if(index<0)return fail('消息已经移除');
+        const old=visible(messages[index],me);
+        if(!admin&&(!old.mine||Date.now()-old.time>120000))return send(403,{error:'只能撤回两分钟内自己的消息'});
+        messages.splice(index,1);
+      }else{
+        const media=clean(b.media);
+        if(!name||name.length>16||text.length>500||(!text&&!media))return fail('请填写昵称和消息，消息最多 500 字');
+        if(media&&(media.length>820000||!/^data:(image\/(jpeg|png|webp|gif)|audio\/(webm|ogg|mpeg|wav|mp4|x-wav));base64,[a-z0-9+/]+=*$/i.test(media)))return fail('文件格式不支持或超过 600 KB');
+        message={id:randomUUID(),author:me,name,text,time:Date.now(),media,
+          reply:messages.find(m=>m.id===b.reply)?.id,mention:validId(b.mention)?b.mention:null};
+        if(dm){
+          for(const id of members){
+            const inboxKey='study_inbox_'+id;
+            const inbox=JSON.parse(await db.setting(inboxKey,'[]'));
+            const peer=members.find(x=>x!==id);
+            const label=peer===me?name:[...clients.values()].find(u=>u.id===peer)?.name;
+            const previous=inbox.find(r=>r.id===room);
+            const title=label?'私聊 · '+label+' '+peer.slice(-4):previous?.name||'私聊 · '+peer.slice(-4);
+            await db.saveSetting(inboxKey,JSON.stringify([{id:room,name:title},...inbox.filter(r=>r.id!==room)].slice(0,100)));
+          }
+        }
+        messages.push(message);
+        let bytes=0;
+        for(let i=messages.length-1;i>=0;i--){
+          bytes+=messages[i].media?.length||0;
+          if(bytes>4000000||messages.length-i>200){messages.splice(0,i+1);break}
+        }
+      }
+      if(!await db.compareSetting(key,raw,JSON.stringify(messages)))return send(409,{error:'消息已更新，请重试'});
+      event('change',{room,author:me,name:message?.name,mention:message?.mention},audience);
+      send(200,{ok:true});
     });
-    queue=task.catch(()=>{});
-    await task;
-  };
+  }
+  services.set(db,chat);
+  return chat;
 }

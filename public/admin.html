@@ -3,9 +3,60 @@
     <span>同学端内容管理</span>
     <div class="work-actions">
       <button id="refresh-admin" type="button" class="club-quiet">刷新数据</button>
-      <button id="logout" type="button" class="club-quiet">退出登录</button>
+      <a class="club-quiet" href="/chat.html">聊天室管理</a> <button id="logout" type="button" class="club-quiet">退出登录</button>
     </div>
   </div>
+  <details id="private-review" style="padding:14px;background:white;border-radius:10px">
+   <summary style="cursor:pointer">私聊记录</summary>
+   <p>选择会话查看当前保留的消息。撤回的消息不会显示。</p>
+   <select aria-label="私聊会话" id="private-list" style="max-width:100%"></select>
+   <button type="button" class="club-quiet" id="private-reload">刷新记录</button>
+   <div id="private-log" style="max-height:55vh;overflow:auto;overflow-wrap:anywhere"></div>
+  </details>
+  <script>
+  (()=>{
+    const panel=document.getElementById('private-review'),list=document.getElementById('private-list'),log=document.getElementById('private-log');
+    let version=0;
+    function clear(){version++;panel.open=false;list.replaceChildren();log.replaceChildren()}
+    async function load(reload){
+      const token=++version;
+      log.textContent='正在读取…';
+      async function get(query){
+        const response=await fetch('/api/admin/chat?action='+query,{cache:'no-store'});
+        if(!response.ok)throw Error('读取失败，请确认管理员登录状态');
+        return response.json();
+      }
+      try{
+        if(reload){
+          const previous=list.value;
+          const data=await get('conversations');
+          if(token!==version)return;
+          list.replaceChildren(...data.list.map(item=>new Option(item.title,item.id)));
+          if(data.list.some(item=>item.id===previous))list.value=previous;
+        }
+        if(!list.value){log.textContent='暂无私聊会话';return}
+        const {records}=await get('records&room='+encodeURIComponent(list.value));
+        if(token!==version)return;
+        log.textContent=records.length?'':'暂无保留消息';
+        for(const m of records){
+          const row=document.createElement('p');
+          row.textContent=new Date(m.time).toLocaleString('zh-CN')+' · '+m.name+' ('+m.author.slice(-4)+')  '+m.text;
+          if(m.media){
+            const attachment=document.createElement(m.media.startsWith('data:image/')?'img':'audio');
+            attachment.controls=true;attachment.style.cssText='display:block;max-width:100%;max-height:220px';
+            attachment.src=m.media;row.append(attachment);
+          }
+          log.append(row);
+        }
+      }catch(e){if(token===version)log.textContent=e.message}
+    }
+    panel.ontoggle=()=>panel.open?load(true):clear();
+    list.onchange=()=>load(false);
+    document.getElementById('private-reload').onclick=()=>load(true);
+    window.addEventListener('class-admin-logout',clear);
+    window.addEventListener('class-admin-session-ended',clear);
+  })();
+  </script>
   <div class="work-layout">
     <nav class="work-nav" aria-label="管理分区">
       <button type="button" data-admin-go="overview" aria-current="page"><span aria-hidden="true">◉</span>总览</button>

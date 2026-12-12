@@ -1,3 +1,4 @@
+import {createChat} from './chat.js';
 import {randomBytes,createHash,scrypt as rawScrypt,timingSafeEqual} from 'node:crypto';
 import {promisify} from 'node:util';
 import sharp from 'sharp';
@@ -43,6 +44,7 @@ export function adminRoutes(db,readJson){
    await db.audit(randomBytes(16).toString('hex'),'管理员登录','',new Date().toISOString());send(200,{ok:true});return true;
   }
   if(!authenticated){send(401,{error:'请先登录管理员后台'});return true}
+  if(url.pathname==='/api/admin/chat'){await createChat(db,readJson)(req,res,owner,send);return true}
   if(await arcadeAdmin(req,res,url,owner,send))return true;
   if(await campusAdmin(req,res,url,owner,send))return true;
   const audit=async(action,target='')=>db.audit(randomBytes(16).toString('hex'),action,target,new Date().toISOString());

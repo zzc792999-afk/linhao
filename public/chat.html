@@ -20,6 +20,7 @@ textarea{flex:1;resize:none;min-width:0}#note{color:#a04225;overflow-wrap:anywhe
 dialog{border:none;border-radius:16px;max-width:92vw;width:380px;color:inherit}dialog::backdrop{background:#12292377}
 dialog button{margin:4px}dialog p{overflow-wrap:anywhere}#jump{align-self:center}#empty{text-align:center;color:#627b71;padding:10vh 0}
 @media(max-width:520px){nav,footer,header{padding:9px}nav{gap:5px}nav button{font-size:13px;padding:7px 5px}.tools{gap:2px}#log{padding:10px}}
+.announcement{margin:14px auto;padding:8px 14px;width:fit-content;max-width:95%;background:#fff3d5;color:#6a4916;border-radius:10px;font-size:13px;text-align:center;overflow-wrap:anywhere}
 </style>
 <main>
 <header><a href="/" aria-label="首页">‹</a><h1>学霸聊天室</h1><span id="status">连接中</span></header>
@@ -65,7 +66,7 @@ function person(user){
  openMenu(user.name+' · '+user.id.slice(-4));
  if(user.id!==me){
   action('私聊',()=>privateRoom(user));action('@ 提醒',()=>tag(user));
-  if(admin)action('禁言 1 小时',async()=>{await api('admin/chat',{action:'mute',target:user.id,name:user.name,enable:true});say('已禁言一小时')});
+  if(admin)action('禁言 1 小时',async()=>{await api('admin/chat',{action:'mute',target:user.id,name:user.name,room:room.includes('.')?'main':room,enable:true});say('已禁言一小时')});
  }
 }
 function people(at){
@@ -104,6 +105,12 @@ function draw(follow){
  log.replaceChildren();
  if(!messages.length){const empty=make('div','还没有消息，打个招呼吧！');empty.id='empty';log.append(empty)}
  for(const m of messages){
+  if(m.system){
+   const notice=make('div','群公告 · '+m.text);
+   notice.className='announcement';
+   log.append(notice);
+   continue;
+  }
   const row=make('article'),section=make('section'),bubble=make('div'),avatar=make('button',Array.from(m.name)[0]);
   avatar.className='avatar';avatar.onclick=()=>person({id:m.author,name:m.name});
   if(m.mine)row.className='mine';

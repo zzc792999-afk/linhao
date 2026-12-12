@@ -63,14 +63,29 @@ export function createChat(db,readJson){
         const records=JSON.parse(await db.setting(roomKey(b.room),'[]'));
         return send(200,{records:records.map(m=>visible(m,me))});
       }
-      if(get)return send(200,{muted:await muted()});
+      if(get){
+        const {announcements,...active}=await muted();
+        return send(200,{muted:active});
+      }
       if(b.action==='mute'&&validId(b.target)){
         return serialize(async()=>{
           const list=await muted();
-          if(b.enable)list[b.target]={name:clean(b.name).slice(0,16),until:Date.now()+3600000};
+          const now=Date.now();
+          const previous=list[b.target];
+          if(Boolean(previous?.until>now)===Boolean(b.enable))return send(200,{ok:true});
+          const room=previous?.until>now ? previous.room||'main' : b.room||'main';
+          if(!(await rooms()).some(group=>group.id===room))return fail('请选择公开群聊');
+          const name=b.enable ? clean(b.name).slice(0,16)||'同学' : previous.name;
+          const until=now+3600000;
+          const endTime=new Date(until).toLocaleString('zh-CN',{timeZone:'Asia/Shanghai',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+          const text=b.enable ? '管理员已将「'+name+'」禁言 1 小时，至 '+endTime+'（北京时间）' : '管理员已解除「'+name+'」的禁言';
+          if(b.enable)list[b.target]={name,until,room};
           else delete list[b.target];
+          const notice={id:randomUUID(),system:true,name:'群公告',text,time:now,room};
+          list.announcements=[...(list.announcements||[]),notice].slice(-200);
           await db.saveSetting('study_mutes',JSON.stringify(list));
           event('moderation',{},[b.target]);
+          event('change',{room,name:'群公告'});
           send(200,{ok:true});
         });
       }
@@ -95,7 +110,10 @@ export function createChat(db,readJson){
     const key=roomKey(room);
     if(get){
       const messages=JSON.parse(await db.setting(key,'[]'));
-      return send(200,{messages:messages.map(m=>visible(m,me)),until:(await muted())[me]?.until||0});
+      const list=await muted();
+      const notices=dm?[]:(list.announcements||[]).filter(item=>item.room===room);
+      const history=messages.map(m=>visible(m,me)).concat(notices).sort((a,b)=>a.time-b.time).slice(-200);
+      return send(200,{messages:history,until:list[me]?.until||0});
     }
     const name=clean(b.name),text=clean(b.text);
     const audience=dm?members:undefined;

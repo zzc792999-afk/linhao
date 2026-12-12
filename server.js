@@ -1,3 +1,4 @@
+import {createChat} from './chat.js';
 import {socialRoutes} from './social.js';
 import {boardRoutes} from './board.js';
 import {arcadeRoutes} from './arcade.js';
@@ -21,6 +22,7 @@ const hash = value => createHash('sha256').update(value).digest('hex');
 
 export async function createApp(dataDir = process.env.DATA_DIR || path.join(root, 'data'), injectedStore) {
   const db = injectedStore || await openStore({directory:dataDir,databaseUrl:process.env.DATABASE_URL,render:!!process.env.RENDER});
+  const chat=createChat(db,readJson);
   const manage=adminRoutes(db,req=>readJson(req,16384));
   const social=socialRoutes(db,req=>readJson(req,180000));
   const board=boardRoutes(db,req=>readJson(req,4096));
@@ -64,7 +66,7 @@ export async function createApp(dataDir = process.env.DATA_DIR || path.join(root
         allowedPages.push('2e3e59b8e9a904ddb6936dec7a10a6d3.txt');
         allowedPages.push('club.css','club-client.js','club-admin.js');
         allowedPages.push('hen-show.css','hen-show.js');
-        allowedPages.push('duty.html','duty.css','duty-client.js');
+        allowedPages.push('chat.html','duty.html','duty.css','duty-client.js');
         if (!isAllowedAsset && !allowedPages.includes(relative)) return send(404,{error:'页面不存在'});
         let content;
         try {
@@ -109,6 +111,7 @@ export async function createApp(dataDir = process.env.DATA_DIR || path.join(root
         let entry=rates.get(key); if(!entry || now-entry.start>60000){entry={start:now,count:0};rates.set(key,entry)}
         if(++entry.count>120) return send(429,{error:'操作太频繁，请稍后再试'});
       }
+      if(url.pathname==='/api/chat')return await chat(req,res,owner,send);
       if(await manage(req,res,url,owner,send))return;
       if(await social(req,res,url,owner,send))return;
       if(await board(req,res,url,owner,send))return;

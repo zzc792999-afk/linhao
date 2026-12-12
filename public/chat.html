@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
+<title>学霸聊天室</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#dfe7e3;color:#1c322e;font:15px "Microsoft YaHei",sans-serif}
+main{max-width:840px;margin:auto;height:100vh;height:100dvh;display:flex;flex-direction:column;background:#eff2f0}
+header,footer{background:#fff;padding:14px 18px}header,form,.tools{display:flex;align-items:center;gap:10px}
+h1{font-size:19px;margin:0 auto 0 0}a{text-decoration:none;font-size:25px;color:inherit}small,time{color:#587269;font-size:12px}
+#log{flex:1;overflow:auto;padding:16px}article{display:flex;gap:10px;margin:0 0 17px}.mine{flex-direction:row-reverse;text-align:right}
+b{background:#285f53;color:white;width:38px;height:38px;display:grid;place-items:center;border-radius:12px}section{max-width:78%;min-width:0}
+p{white-space:pre-wrap;overflow-wrap:anywhere;margin:5px 0 0;background:white;border-radius:2px 13px 13px;padding:10px 14px;line-height:1.6;text-align:left;width:fit-content}
+.mine p{background:#b6ef9e;margin-left:auto;border-radius:13px 2px 13px 13px}
+input,textarea,button{font:inherit;border:1px solid #ccd7d1;border-radius:9px;padding:10px;background:white;color:inherit}
+input{width:118px;padding:6px}textarea{resize:none;flex:1;min-width:0}button{cursor:pointer}form button,#new{background:#207553;color:white}.tools{margin-bottom:10px;flex-wrap:wrap}.tools button{border:none;padding:3px;font-size:19px}
+#new{align-self:center}#hint{color:#9b442a;text-align:center}#empty{text-align:center;color:#60746c;margin:15vh auto}
+</style>
+<main><header><a href="/" aria-label="返回首页">‹</a><h1>学霸聊天室</h1><small id="status">连接中</small></header>
+<div id="log" role="log"></div><button id="new" hidden>查看新消息 ↓</button>
+<footer><div class="tools"><input id="name" placeholder="你的昵称" maxlength="16" aria-label="昵称"><small>全班可见 · 保留最近 200 条</small></div>
+<div id="hint" role="status"></div><form><textarea rows="2" placeholder="发消息，Shift + 回车换行" maxlength="500" required></textarea><button>发送</button></form></footer></main>
+<script>
+const $=selector=>document.querySelector(selector);
+const log=$('#log'),nick=$('#name'),box=$('textarea'),more=$('#new'),form=$('form');
+nick.value=localStorage.getItem('studyNick')||'';
+nick.onchange=()=>localStorage.setItem('studyNick',nick.value.trim());
+for(const emoji of ['😂','👍','🐔','❤️','😭']){
+ const btn=document.createElement('button');btn.textContent=emoji;
+ btn.onclick=()=>{box.setRangeText(emoji,box.selectionStart,box.selectionEnd,'end');box.focus()};
+ $('.tools').append(btn);
+}
+const messages=new Map();
+function bottom(){log.scrollTop=log.scrollHeight;more.hidden=true}
+more.onclick=bottom;
+log.onscroll=()=>{if(log.scrollHeight-log.scrollTop-log.clientHeight<45)more.hidden=true};
+function render(items,initial=false){
+ const follow=initial||log.scrollHeight-log.scrollTop-log.clientHeight<60||items.some(m=>m.mine);
+ for(const m of items)messages.set(m.id,m);
+ const sorted=[...messages.values()].sort((a,b)=>a.id-b.id).slice(-200);
+ messages.clear();log.replaceChildren();
+ if(!sorted.length)log.innerHTML='<div id="empty">还没人发言，来打个招呼吧！</div>';
+ for(const m of sorted){
+  messages.set(m.id,m);
+  const row=document.createElement('article');if(m.mine)row.className='mine';
+  row.innerHTML='<b></b><section><small></small><p></p></section>';
+  row.querySelector('b').textContent=Array.from(m.name)[0];
+  row.querySelector('small').textContent=m.name+' · '+new Date(m.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
+  row.querySelector('p').textContent=m.text;log.append(row);
+ }
+ if(follow)bottom();else more.hidden=false;
+}
+const stream=new EventSource('/api/chat');
+stream.addEventListener('presence',e=>$('#status').textContent=e.data+' 人在线');
+stream.addEventListener('history',e=>render(JSON.parse(e.data),true));
+stream.onmessage=e=>render([JSON.parse(e.data)]);
+stream.onerror=()=>$('#status').textContent='正在重连…';
+box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
+form.onsubmit=async e=>{
+ e.preventDefault();if(box.disabled)return;
+ if(!nick.value.trim()){nick.focus();$('#hint').textContent='请先填写昵称';return}
+ box.disabled=true;$('#hint').textContent='';
+ try{
+  const r=await fetch('/api/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:nick.value,text:box.value})});
+  const m=await r.json();if(!r.ok)throw Error(m.error);
+  render([m]);box.value='';
+ }catch(err){$('#hint').textContent=err.message}
+ finally{box.disabled=false;box.focus()}
+};
+</script></html>

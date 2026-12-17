@@ -1,14 +1,39 @@
-import {createHash,randomUUID} from 'node:crypto';
+import {isIP} from 'node:net';
+import {promisify} from 'node:util';
+import {scrypt,timingSafeEqual,createHash,randomUUID} from 'node:crypto';
 
 const idFor=owner=>createHash('sha256').update('study:'+owner).digest('hex').slice(0,24);
 const validId=id=>typeof id==='string' && /^[a-f0-9]{24}$/.test(id);
 const clean=value=>typeof value==='string'?value.trim():'';
 const main={id:'main',name:'学霸聊天室'};
+const derive=promisify(scrypt);
+function blocked(value){
+  if(typeof value!=='string')return false;
+  if(value.length>1024)return true;
+  const normalized=clean(value).normalize('NFKC').replace(/[\s\p{Cf}\p{M}\p{P}\p{S}]/gu,'');
+  for(let i=0;i+3<=normalized.length;i++){
+    if(createHash('sha256').update(normalized.slice(i,i+3)).digest('hex')==='22939699b980dd3773357f3bd785eeab7c13110f7d96404d81437de56e01e9f7')return true;
+  }
+  return false;
+}
+const reserved=n=>clean(n).normalize('NFKC').replace(/[\s\p{Cf}\p{M}]/gu,'')==='网管';
+function address(req){
+ const peer=req.socket.remoteAddress||'';
+ if(process.env.RENDER){
+  const ips=String(req.headers['x-forwarded-for']||'').split(',').map(v=>v.trim()).filter(v=>isIP(v));
+  if(ips.length)return ips[0]+'（代理上报）';
+ }
+ return peer.replace(/^::ffff:/,'');
+}
 const services=new WeakMap();
 
 export function createChat(db,readJson){
   if(services.has(db))return services.get(db);
-  const clients=new Map();
+  const clients=new Map(), addresses=new WeakMap(), grants=new Map(), attempts=new Map();
+  const allowed=id=>grants.get(id)>Date.now();
+  function display(user){
+    return {id:user.id,name:reserved(user.name)&&!allowed(user.id)?'同学':user.name};
+  }
   const rooms=async()=>[main,...JSON.parse(await db.setting('study_rooms','[]'))];
   const roomKey=id=>id==='main'?'study_chat_v1':'study_room_'+id;
   const muted=async()=>JSON.parse(await db.setting('study_mutes','{}'));
@@ -20,7 +45,7 @@ export function createChat(db,readJson){
     }
   }
   function presence(){
-    event('presence',[...new Map([...clients.values()].map(u=>[u.id,u])).values()]);
+    event('presence',[...new Map([...clients.values()].map(u=>[u.id,display(u)])).values()]);
   }
   function visible(m,me){
     const {owner,...rest}=m;
@@ -36,7 +61,9 @@ export function createChat(db,readJson){
   async function chat(req,res,owner,send){
     const me=idFor(owner);
     const url=new URL(req.url,'http://localhost');
-    const admin=url.pathname==='/api/admin/chat';
+    // admin.js verifies the admin cookie before dispatching this route.
+    const authenticated=url.pathname==='/api/admin/chat';
+    const admin=authenticated&&url.searchParams.get('mode')!=='member';
     const get=req.method==='GET';
     if(!get&&req.method!=='POST')return send(405,{error:'请求方式错误'});
     const b=get?Object.fromEntries(url.searchParams):await readJson(req,7000000);
@@ -52,7 +79,33 @@ export function createChat(db,readJson){
       res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+encoded,'Cache-Control':'private, no-store'});
       res.end(Buffer.from(data,'base64'));
     }
+    if(!authenticated){
+      if(get&&b.action==='live'&&blocked(clean(b.name).slice(0,16)))b.name='同学';
+      if(!get&&[b.name,clean(b.name).slice(0,16),b.text,b.file?.name].some(blocked))
+        return send(403,{error:'昵称或内容含有受限词，请修改后再试'});
+    }
+    if(!admin&&!get&&b.action==='verifyName'){
+      const now=Date.now(),key=process.env.RENDER?me:req.socket.remoteAddress;
+      for(const [k,v] of attempts)if(v.until<=now)attempts.delete(k);
+      for(const [k,v] of grants)if(v<=now)grants.delete(k);
+      const entry=attempts.get(key)||{count:0,until:now+60000};
+      attempts.set(key,entry);
+      if(++entry.count>8)return send(429,{error:'尝试过多，请稍候再试'});
+      if(typeof b.password!=='string'||b.password.length>128)return fail('请输入密码');
+      const encoded=process.env.CHAT_KEEPER_HASH||'';
+      if(!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(encoded))return send(503,{error:'网管昵称尚未配置'});
+      const [salt,digest]=encoded.split(':');
+      const result=await derive(b.password,salt,32);
+      if(!timingSafeEqual(result,Buffer.from(digest,'hex')))return send(403,{error:'昵称密码错误'});
+      grants.set(me,now+3600000);
+      return send(200,{ok:true});
+    }
+    if(!admin&&reserved(clean(b.name).slice(0,16))&&!allowed(me)&&!get)return send(403,{error:'请重新输入网管昵称密码'});
     if(admin){
+      if(get&&b.action==='online'){
+        const online=Array.from(clients,([socket,user])=>({...display(user),ip:addresses.get(socket)}));
+        return send(200,{online:[...new Map(online.map(u=>[u.id+':'+u.ip,u])).values()]});
+      }
       if(get&&b.action==='download'&&/^[a-f0-9]{24}\.[a-f0-9]{24}$/.test(b.room||''))return download(b.id,b.room);
       if(get&&b.action==='conversations'){
         const pairs=new Map();
@@ -100,7 +153,7 @@ export function createChat(db,readJson){
           send(200,{ok:true});
         });
       }
-      if(b.action!=='delete')return fail('请选择管理操作');
+      if(b.action!=='delete'&&b.action!=='announce')return fail('请选择管理操作');
     }
     if(get&&b.action==='init'){
       const inbox=JSON.parse(await db.setting('study_inbox_'+me,'[]'));
@@ -108,7 +161,8 @@ export function createChat(db,readJson){
     }
     if(get&&b.action==='live'){
       res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-store','X-Accel-Buffering':'no'});
-      clients.set(res,{id:me,name:clean(b.name).slice(0,16)||'同学'});
+      addresses.set(res,address(req));
+      clients.set(res,display({id:me,name:clean(b.name).slice(0,16)||'同学'}));
       const timer=setInterval(()=>res.write(': alive\n\n'),15000);
       res.on('close',()=>{clearInterval(timer);clients.delete(res);presence()});
       presence();return;
@@ -146,7 +200,12 @@ export function createChat(db,readJson){
       const messages=JSON.parse(raw||'[]');
       const previousFiles=messages.filter(m=>m.file).map(m=>m.id);
       let message;
-      if(b.action==='recall'||admin){
+      if(admin&&b.action==='announce'){
+        if(!text||text.length>500)return fail('公告须为 1–500 字');
+        message={id:randomUUID(),system:true,name:'群公告',room,text,time:Date.now()};
+        messages.push(message);
+        if(messages.length>200)messages.splice(0,messages.length-200);
+      }else if(b.action==='recall'||admin){
         const index=messages.findIndex(m=>m.id===b.id);
         if(index<0)return fail('消息已经移除');
         const old=visible(messages[index],me);

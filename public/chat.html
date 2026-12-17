@@ -24,7 +24,7 @@ dialog button{margin:4px}dialog p{overflow-wrap:anywhere}#jump{align-self:center
 </style>
 <main>
 <header><a href="/" aria-label="首页">‹</a><h1>学霸聊天室</h1><span id="status">连接中</span></header>
-<nav><select id="rooms" aria-label="会话"></select><button id="create">建群</button><button id="people">成员</button><button id="sound">提示音关</button><button id="manage" hidden>禁言名单</button></nav>
+<nav><select id="rooms" aria-label="会话"></select><button id="create">建群</button><button id="people">成员</button><button id="sound">提示音关</button><button id="manage" hidden>群管理</button></nav>
 <div id="log" role="log"></div><button id="jump" hidden>查看新消息 ↓</button>
 <small id="privacy" hidden style="padding:6px 14px;background:#fff4d8;color:#684717">私聊记录可由班级管理员在后台查看</small><div id="typing"></div><div id="note" role="status"></div>
 <footer><div class="tools"><input id="nick" maxlength="16" placeholder="你的昵称"><button id="emoji">😊 表情</button><button id="photo">图片</button><button id="mic">录音</button><button id="file">音频</button><button id="upload">文件</button><input id="document" type="file" hidden><button id="at">@</button></div>
@@ -38,8 +38,11 @@ const make=(tag,text='')=>{const n=document.createElement(tag);n.textContent=tex
 let documentFile=null;
 let me,stream,admin=false,users=[],room='main',messages=[],reply,mention,media='',busy=false,recording,clock,audio,typingTimer,lastType=0,revision=0;
 const unread=new Map(),titles=new Map(),drafts=new Map();
+const isKeeper=v=>v.normalize('NFKC').replace(/[\s\u200b-\u200f\ufeff]/g,'')==='网管';
 nick.value=localStorage.studyNick||'';
+if(isKeeper(nick.value))nick.value='';
 async function api(path='',body){
+ if(admin&&path==='chat'&&body)path='admin/chat?mode=member';
  const r=await fetch('/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
  const data=await r.json();if(!r.ok)throw Error(data.error||'请求失败');return data;
 }
@@ -80,7 +83,26 @@ function people(at){
  if(!menu.querySelector('button'))menu.append(make('p','暂无其他在线成员'));
 }
 $('#people').onclick=()=>people(false);$('#at').onclick=()=>people(true);
-$('#manage').onclick=async()=>{
+$('#manage').onclick=()=>{
+ openMenu('群管理');
+ action('在线成员 IP',async()=>{
+  const {online}=await api('admin/chat?action=online');
+  openMenu('在线连接 · '+online.length);
+  menu.append(make('p','同一网络可能共用地址，代理上报的地址仅供参考。'));
+  for(const u of online)menu.append(make('p',u.name+' · '+u.id.slice(-4)+' · '+u.ip));
+ });
+ if(!room.includes('.'))action('发布群公告',()=>{
+  const target=room;
+  openMenu('发布至 '+titles.get(target));
+  const input=make('textarea');input.rows=5;input.maxLength=500;input.placeholder='输入公告内容，最多 500 字';input.style.width='100%';menu.append(input);
+  action('确认发布',async()=>{
+   await api('admin/chat',{action:'announce',room:target,text:input.value});
+   say('公告已发布');await refresh(true);
+  });input.focus();
+ });
+ action('禁言名单',showMutes);
+};
+async function showMutes(){
  try{const data=await api('admin/chat');openMenu('当前禁言 · 点击解除');
  for(const [id,u] of Object.entries(data.muted))if(u.until>Date.now())action(u.name+' '+id.slice(-4),async()=>{await api('admin/chat',{action:'mute',target:id,enable:false});say('已解除禁言')});
  if(!menu.querySelector('button'))menu.append(make('p','当前无人被禁言'));
@@ -109,6 +131,9 @@ function draw(follow){
   if(m.system){
    const notice=make('div','群公告 · '+m.text);
    notice.className='announcement';
+   if(admin&&!room.includes('.'))notice.onclick=async()=>{
+    if(confirm('删除这条群公告？'))try{await api('admin/chat',{action:'delete',room,id:m.id});await refresh()}catch(e){say(e.message)}
+   };
    log.append(notice);
    continue;
   }
@@ -171,14 +196,14 @@ function ring(){
  tone.frequency.value=850;tone.connect(volume).connect(audio.destination);tone.start();tone.stop(audio.currentTime+.3);
 }
 function connect(){
- stream?.close();stream=new EventSource('/api/chat?action=live&name='+encodeURIComponent(nick.value));
+ stream?.close();stream=new EventSource((admin?'/api/admin/chat?mode=member&':'/api/chat?')+'action=live&name='+encodeURIComponent(nick.value));
  stream.onopen=async()=>{
   const data=await api('chat?action=init');
   for(const g of data.rooms)option(g.id,g.name);
   refresh(true);
  };
  stream.onerror=()=>$('#status').textContent='正在重连…';
- stream.addEventListener('presence',e=>{users=JSON.parse(e.data);$('#status').textContent=users.length+' 人在线'});
+ stream.addEventListener('presence',e=>{users=JSON.parse(e.data);$('#status').textContent=users.length+' 人在线 · 管理员可见 IP'});
  stream.addEventListener('group',e=>{const g=JSON.parse(e.data);option(g.id,g.name)});
  stream.addEventListener('moderation',()=>{say('');refresh()});
  stream.addEventListener('typing',e=>{
@@ -194,7 +219,20 @@ function connect(){
   }
  });
 }
-nick.onchange=()=>{localStorage.studyNick=nick.value.trim();if(me)connect()};
+nick.onchange=()=>{
+ if(!isKeeper(nick.value)){localStorage.studyNick=nick.value.trim();if(me)connect();return}
+ nick.value=localStorage.studyNick||'';
+ if(isKeeper(nick.value))nick.value='';
+ openMenu('网管 · 验证保留昵称');
+ const pwd=make('input');pwd.type='password';pwd.placeholder='输入昵称密码';pwd.autocomplete='off';menu.append(pwd);
+ action('验证并使用',async()=>{
+  const password=pwd.value;pwd.value='';
+  await api('chat',{action:'verifyName',password});
+  nick.value='网管';connect();say('网管昵称已验证，有效期 1 小时');
+ });
+ pwd.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();menu.querySelector('button').click()}};
+ pwd.focus();
+};
 box.oninput=()=>{if(nick.value.trim()&&Date.now()-lastType>1600){lastType=Date.now();api('chat',{action:'typing',room,name:nick.value}).catch(()=>{})}};
 $('#emoji').onclick=()=>{
  openMenu('表情与贴纸');
@@ -268,8 +306,9 @@ $('form').onsubmit=async e=>{
 async function start(){
  const data=await api('chat?action=init');me=data.me;
  for(const g of data.rooms)option(g.id,g.name);
+ admin=await api('admin/session').then(r=>r.authenticated).catch(()=>false);
+ $('#manage').hidden=!admin;
  preview();connect();
- admin=(await api('admin/session')).authenticated;$('#manage').hidden=!admin;
 }
 start().catch(e=>say('连接失败，请刷新页面。'+e.message));
 </script></html>

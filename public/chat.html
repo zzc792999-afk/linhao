@@ -21,9 +21,15 @@ dialog{border:none;border-radius:16px;max-width:92vw;width:380px;color:inherit}d
 dialog button{margin:4px}dialog p{overflow-wrap:anywhere}#jump{align-self:center}#empty{text-align:center;color:#627b71;padding:10vh 0}
 @media(max-width:520px){nav,footer,header{padding:9px}nav{gap:5px}nav button{font-size:13px;padding:7px 5px}.tools{gap:2px}#log{padding:10px}}
 .announcement{margin:14px auto;padding:8px 14px;width:fit-content;max-width:95%;background:#fff3d5;color:#6a4916;border-radius:10px;font-size:13px;text-align:center;overflow-wrap:anywhere}
+header{display:grid;grid-template-columns:auto auto 1fr;position:relative;align-items:center}
+#status{justify-self:end;white-space:nowrap}
+#pin{position:absolute;left:50%;transform:translateX(-50%);width:calc(100% - 360px);max-width:540px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:#235649;color:#fff1c2;border:1px solid #ffffff26;border-radius:9px;padding:6px 12px;font-size:14px;text-align:center}
+#pin:hover{background:#316859}
+#pin[hidden]{display:none}
+@media(max-width:540px){#pin{position:static;grid-row:2;grid-column:1/-1;width:100%;transform:none;min-width:0}#status{font-size:13px}}
 </style>
 <main>
-<header><a href="/" aria-label="首页">‹</a><h1>学霸聊天室</h1><span id="status">连接中</span></header>
+<header><a href="/" aria-label="首页">‹</a><h1>学霸聊天室</h1><button id="pin" hidden aria-label="查看群公告"></button><span id="status">连接中</span></header>
 <nav><select id="rooms" aria-label="会话"></select><button id="create">建群</button><button id="people">成员</button><button id="sound">提示音关</button><button id="manage" hidden>群管理</button></nav>
 <div id="log" role="log"></div><button id="jump" hidden>查看新消息 ↓</button>
 <small id="privacy" hidden style="padding:6px 14px;background:#fff4d8;color:#684717">私聊记录可由班级管理员在后台查看</small><div id="typing"></div><div id="note" role="status"></div>
@@ -167,10 +173,27 @@ async function refresh(force=false){
  try{
   const data=await api('chat?room='+encodeURIComponent(room));
   if(version!==revision)return;
-  messages=data.messages;
+  showPin(data.pinned);
+  messages=data.messages.filter(m=>m.id!==data.pinned?.id);
   draw(force||log.scrollHeight-log.scrollTop-log.clientHeight<60);
   if(data.until>Date.now())say('禁言至 '+new Date(data.until).toLocaleTimeString());
  }catch(e){say(e.message)}
+}
+function showPin(item){
+ const pin=$('#pin'),target=room;
+ pin.hidden=!item;pin.textContent=item?'群公告 · '+item.text:'';
+ pin.onclick=item?()=>{
+  openMenu('群公告');
+  const body=make('p',item.text);
+  body.style.cssText='white-space:pre-wrap;overflow-wrap:anywhere;text-align:left';
+  menu.append(body);
+  if(admin)action('删除这条公告',async()=>{
+   if(confirm('删除这条群公告？')){
+    await api('admin/chat',{action:'delete',room:target,id:item.id});
+    await refresh(true);
+   }
+  });
+ }:null;
 }
 function switchRoom(id){
  rooms.value=room;
@@ -179,7 +202,7 @@ function switchRoom(id){
  room=id;rooms.value=id;$('#privacy').hidden=!id.includes('.');unread.delete(id);option(id,titles.get(id));
  const draft=drafts.get(room)||{};
  box.value=draft.text||'';reply=draft.reply;mention=draft.mention;media=draft.media||'';documentFile=draft.documentFile||null;
- log.replaceChildren();messages=[];say('');$('#typing').textContent='';preview();refresh(true);
+ showPin(null);log.replaceChildren();messages=[];say('');$('#typing').textContent='';preview();refresh(true);
 }
 rooms.onchange=()=>switchRoom(rooms.value);
 $('#create').onclick=async()=>{
@@ -203,7 +226,7 @@ function connect(){
   refresh(true);
  };
  stream.onerror=()=>$('#status').textContent='正在重连…';
- stream.addEventListener('presence',e=>{users=JSON.parse(e.data);$('#status').textContent=users.length+' 人在线 · 管理员可见 IP'});
+ stream.addEventListener('presence',e=>{users=JSON.parse(e.data);$('#status').textContent=users.length+' 人在线'});
  stream.addEventListener('group',e=>{const g=JSON.parse(e.data);option(g.id,g.name)});
  stream.addEventListener('moderation',()=>{say('');refresh()});
  stream.addEventListener('typing',e=>{

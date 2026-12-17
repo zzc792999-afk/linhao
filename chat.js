@@ -186,7 +186,8 @@ export function createChat(db,readJson){
       const list=await muted();
       const notices=dm?[]:(list.announcements||[]).filter(item=>item.room===room);
       const history=messages.map(m=>visible(m,me)).concat(notices).sort((a,b)=>a.time-b.time).slice(-200);
-      return send(200,{messages:history,until:list[me]?.until||0});
+      const pinned=dm?null:messages.slice().reverse().find(m=>m.system);
+      return send(200,{pinned:pinned?{id:pinned.id,text:pinned.text}:null,messages:history,until:list[me]?.until||0});
     }
     const name=clean(b.name),text=clean(b.text);
     const audience=dm?members:undefined;
@@ -205,6 +206,7 @@ export function createChat(db,readJson){
       }
       const raw=await db.setting(key,null);
       const messages=JSON.parse(raw||'[]');
+      const previousPin=dm?null:messages.slice().reverse().find(m=>m.system);
       const previousFiles=messages.filter(m=>m.file).map(m=>m.id);
       let message;
       if(admin&&b.action==='announce'){
@@ -250,6 +252,11 @@ export function createChat(db,readJson){
           bytes+=messages[i].media?.length||0;
           if(bytes>4000000||messages.length-i>200){messages.splice(0,i+1);break}
         }
+      }
+      // Keep the latest manual notice when ordinary messages roll off.
+      if(previousPin && message && !message.system && !messages.includes(previousPin)){
+        if(messages.length>=200)messages.shift();
+        messages.unshift(previousPin);
       }
       if(message?.file&&!await db.saveChatFile(message.id,b.file.data))return fail('聊天文件空间已满，请先清理旧文件');
       if(!await db.compareSetting(key,raw,JSON.stringify(messages))){

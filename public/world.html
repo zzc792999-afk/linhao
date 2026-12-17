@@ -1,6 +1,15 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课间小世界 · 25计算机1</title><link rel="stylesheet" href="/world.css?v=park3"></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课间小世界 · 25计算机1</title><link rel="stylesheet" href="/world.css?v=entry25"></head><body>
 <header><a href="/">‹ 班级首页</a><strong>25计算机1　/　课间小世界</strong><a href="/chat.html">学霸聊天室 ↗</a></header>
-<main><div id="banner"></div><div class="hero"><div><small>25 · COMPUTER CLUB</small><h1>操场抓鸡赛</h1><div id="wallet">连接中…</div><button id="playHunt">练习抓鸡 · 15 秒</button><div id="huntTop"></div></div><div id="park">
+<form id="entry" autocomplete="off">
+<small>25 计算机 1 · 课间小世界</small>
+<h1>领一张入场名片</h1>
+<img id="portrait" src="/assets/mascots-v1/panda.svg" alt="我的吉祥物">
+<label>昵称<input id="nickname" required maxlength="16" placeholder="榜上怎么称呼你？"></label>
+<label>吉祥物<select id="pet" required></select></label>
+<label>拍一拍后缀<input id="suffix" maxlength="15" placeholder="的键盘（选填）"></label>
+<button id="enter" disabled>正在连接…</button>
+</form><main hidden>
+<div id="banner"></div><div class="hero"><div><small>25 · COMPUTER CLUB</small><h1>操场抓鸡赛</h1><div id="wallet">连接中…</div><button id="playHunt">练习抓鸡 · 15 秒</button><div id="huntTop"></div></div><div id="park">
 <svg viewBox="0 0 680 265" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" aria-hidden="true">
 <rect width="680" height="265" fill="#b7e7f3"/><circle cx="460" cy="65" r="35" fill="#ffed9d"/>
 <path d="M60 77q0-23 26-19q21-50 52 0q22-1 22 19M510 46q0-14 18-15q14-30 33 0q20-2 20 15" fill="white"/>
@@ -14,7 +23,7 @@
 </div>
 <nav id="tabs"></nav>
 <section id="hall" data-tab="广场">
-<article><h2>我的名片</h2><div id="identity"></div><input id="nickname" maxlength="16" placeholder="昵称"><select id="pet"></select><input id="suffix" maxlength="15" placeholder="拍一拍后缀"><button data-op="join">保存名片</button><p>进度跟随当前浏览器。切换电脑或清除浏览器数据会换身份。</p></article>
+<article id="charts"><h2>抓鸡排行榜</h2><button id="practiceTab">练习总榜</button><button id="roundTab">全班赛</button><strong id="myPlace"></strong><div id="huntRows"></div></article>
 <article><h2>每日任务</h2><div id="daily"></div><button data-op="sign">签到 +20</button><button data-op="egg">开鸡蛋盲盒</button></article>
 <article><h2>全班动态</h2><div data-events></div><button data-op="boss">攻击鸡王</button></article>
 <article><h2>今日抽象新闻</h2><div id="feed"></div></article>
@@ -27,13 +36,13 @@
 </section>
 <section id="party" data-tab="派对">
 <article><h2>谁是卧底</h2><p>3–12 人，每人说一句线索。票数最高且唯一的人出局，平票算卧底逃脱。10 分钟可重新开局。</p><button data-op="spyJoin">加入房间</button><button data-op="spyStart">开始发词</button><div id="spy"></div><input id="clue" placeholder="不要直接说出你的词" maxlength="50"><button data-op="clue">发送线索</button><select id="suspect"></select><button data-op="spyVote">投票</button></article>
-<article><h2>你画我猜 · 实时场</h2><button data-op="paint">抢当画手</button><button data-op="clear">清空</button><div id="hint"></div><canvas width="500" height="300"></canvas><input id="guess" placeholder="输入答案"><button data-op="guess">抢答</button></article>
+<article><h2>你画我猜 · 实时场</h2><div id="topicRow"><input id="topic" maxlength="20" placeholder="自定义谜底，留空随机" autocomplete="off"><button id="paintBtn" data-op="paint">出题开画</button></div><button data-op="clear" id="erase" hidden>清空画板</button><div id="hint"></div><canvas width="500" height="300"></canvas><div id="answerRow" hidden><input id="guess" maxlength="40" placeholder="猜猜画的是什么" autocomplete="off"><button id="guessBtn" data-op="guess">抢答</button></div></article>
 </section>
 <section id="coop" data-tab="鸡窝">
 <article><h2>变异鸡窝</h2><div id="nest"></div><button data-op="egg">孵化并开盲盒</button><button data-op="riot">召集鸡群</button><p>三人集合触发鸡群暴动。每天可随机借一只好友的小鸡，次日归还，不扣对方库存。</p><select id="friend"></select><button data-op="steal">偷偷借鸡</button></article>
-<article><h2>鸡窝短剧 · 全班编剧</h2><div id="story"></div><a href="/#hen-show-heading">回看首页鸡窝短剧 →</a></article>
+
 </section>
 <section id="store" data-tab="商店"><article class="wide"><h2>学分币小卖部</h2><p>仅游戏积分，不能充值或兑换现金。购买后自动装备。</p><div id="goods"></div><button data-op="effect">释放全屏彩带</button></article></section>
 <section id="events" data-tab="活动"><article><h2>全班红包</h2><input id="amount" type="number" min="1" max="200" value="10" aria-label="学分币"><input id="count" type="number" value="3" min="1" max="20" aria-label="份数"><button data-op="gift">发送随机红包</button><p>先填总币数，再填份数。全班可领，1 小时后过期，剩余金额不退。</p><div data-events></div><button data-op="boss">攻击鸡王</button></article>
 <article id="ops" hidden><h2>管理员活动台</h2><div id="buttons"></div><input id="announcement" maxlength="100" placeholder="广播内容或投票问题"><button data-event="broadcast">广播 10 分钟</button><button data-event="poll">发起赞成 / 反对投票</button><p>新投票将替换上一轮。商人和双倍经验各持续 15 分钟。</p></article><article id="login"><h2>活动主持人</h2><a href="/admin">登录后台后再返回这里 →</a></article></section>
-</main><aside id="toast" role="status"></aside><script src="/world.js?v=park3"></script></body></html>
+</main><aside id="toast" role="status"></aside><script src="/world.js?v=entry25"></script></body></html>

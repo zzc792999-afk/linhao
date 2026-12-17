@@ -9,14 +9,43 @@ let w,admin=false,initialized=false,revision=0,timer,fx=0,riot=0,stroke=null,pai
 function toast(s){$('#toast').textContent=s;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3400)}
 const runner=$('#runner'),go=$('#playHunt'),park=$('#park'),meter=$('#meter');
 let play=null,best=0;
-try{best=Number(localStorage.parkBest)||0}catch{}
+
+let roundView=false;
 function showHunt(){
  if(!w)return;
- const h=w.hunt,left=h?secs(h.until):0;
- const board=h?Object.entries(h.scores).sort((a,b)=>b[1]-a[1]):[];
- $('#huntTop').textContent=(left?'全班赛 · 剩 '+left+' 秒':h?'上轮成绩':'练习纪录 · '+best+' 只')+(h?'　'+(board.slice(0,3).map(([id,n],i)=>(i+1)+'. '+(w.people[id]?.name||'同学')+' '+n).join('　')||'暂无成绩'):'');
- if(!play)go.textContent=left>=16?'参加全班赛':'练习抓鸡 · 15 秒';
+ const h=w.hunt,left=h?secs(h.until):0,me=w.me.id;
+ const scores=roundView?h?.scores:w.practice;
+ const rows=Object.entries(scores||{}).sort((a,b)=>b[1]-a[1]);
+ const i=rows.findIndex(x=>x[0]===me);
+ $('#huntTop').textContent=left?'全班赛剩 '+left+' 秒'+(left<17?' · 仅可练习':''):'练习最佳 · '+(w.practice?.[me]??'—')+' 只';
+ $('#myPlace').textContent=i<0?'尚未上榜':'我的排名 #'+(i+1)+' · '+rows[i][1]+' 只';
+ $('#roundTab').textContent=left?'全班赛 · '+left+'s':h?'上轮比赛':'全班赛';
+ $('#roundTab').setAttribute('aria-pressed',String(roundView));
+ $('#practiceTab').setAttribute('aria-pressed',String(!roundView));
+ put('huntRows',rows.map(([id,n],index)=>{
+  const u=w.people[id],icon=u?.pet==='liubang'?'liubang-1':u?.pet||'panda';
+  return '<div class="place'+(id===me?' self':'')+'"><b>'+(index+1)+'</b><img alt="" src="/assets/mascots-v1/'+esc(icon)+'.svg"><span>'+esc(u?.name||'同学')+(id===me?' · 我':'')+'</span><strong>'+n+' 只</strong></div>'
+ }).join('')||'<p>'+(roundView&&!h?'等待管理员开赛':'还没有成绩，来拿第一吧！')+'</p>');
+ if(!play)go.textContent=left>=17?'参加全班赛':'练习抓鸡 · 15 秒';
 }
+$('#practiceTab').onclick=()=>{roundView=false;showHunt()};
+$('#roundTab').onclick=()=>{roundView=true;showHunt()};
+const gate=$('#entry');
+function preview(){
+ const id=val('pet');
+ $('#portrait').src='/assets/mascots-v1/'+(id==='liubang'?'liubang-1':id)+'.svg'
+}
+$('#pet').onchange=preview;
+gate.onsubmit=async e=>{
+ e.preventDefault();
+ const name=val('nickname').trim();
+ if(!name){toast('先填一个昵称吧');$('#nickname').focus();return}
+ if(!w||$('#enter').disabled)return;
+ $('#enter').disabled=true;
+ await sync('join',{name,pet:val('pet'),text:val('suffix')});
+ $('#enter').disabled=false
+};
+
 function jump(){
  const x=park.clientWidth-runner.offsetWidth,y=park.clientHeight-runner.offsetHeight;
  runner.style.left=(5+Math.random()*90)*x/100+'px';
@@ -32,15 +61,15 @@ function stepHunt(){
  }
  const {key,n}=play;play=null;
  runner.disabled=true;runner.removeAttribute('style');go.disabled=false;
- best=Math.max(best,n);try{localStorage.parkBest=best}catch{}
+ best=Math.max(key?w.hunt?.scores?.[w.me.id]||0:w.practice?.[w.me.id]||0,n);
  meter.textContent='抓到 '+n+' 只 · 最佳 '+best;
- if(key)sync('huntScore',{key,n});
+ roundView=!!key;sync(key?'huntScore':'practiceScore',{key,n});
  showHunt()
 }
 go.onclick=()=>{
  if(play||!w)return;
  const h=w.hunt;
- play={key:h&&h.until-clock()>=15000?h.key:null,end:performance.now()+15000,n:0,next:0};
+ play={key:h&&h.until-clock()>=16000?h.key:null,end:performance.now()+15000,n:0,next:0};
  go.disabled=true;go.textContent='快点操场上的鸡！';runner.disabled=false;stepHunt()
 };
 runner.onclick=()=>{
@@ -61,13 +90,7 @@ function tab(){
 }
 $('nav').innerHTML=all('section').map(s=>'<button data-page="'+s.id+'">'+s.dataset.tab+'</button>').join('');
 window.addEventListener('hashchange',tab);tab();
-const episodes=[
- ['鸡窝收到一张迟到单','早八点名，公鸡还在睡觉。班长翻开签到表，发现公鸡昨天就签了今天的到。','查监控','审问闹钟'],
- ['监控里只有半颗蛋','回放里，一颗蛋滚进机房，在键盘上敲了三下。屏幕弹出一句：我在里面加班。','打开任务管理器','敲壳回信'],
- ['闹钟要求调休','闹钟说：“我喊了三遍，是它把我改成静音。”证物是一根沾了回车键印子的羽毛。','让机械鸡代班','请企鹅作证'],
- ['神秘进程','进程名叫 egg.exe，占用 99% 的脑子。结束任务后，整间教室的电脑一起打了个鸣。','重启鸡窝','投喂内存条'],
- ['证人只说了一句话','企鹅扶了扶眼镜：“那天我只负责按下保存。”话音刚落，时间倒回了早读前五分钟。','重新点名','翻开签到表']
-];
+
 let drift=0;
 const clock=()=>Date.now()+drift;
 const secs=n=>Math.max(0,Math.ceil((n-clock())/1000));
@@ -80,11 +103,11 @@ function render(){
  const name=k=>esc(people[k]?.name||'路人'),pet=u=>'<img class="sprite" src="/assets/mascots-v1/'+esc(u.pet==='liubang'?'liubang-1':u.pet||'panda')+'.svg" alt="'+esc(w.pets.find(a=>a.id===u.pet)?.name||'伙伴')+'">',pairs=arr=>arr.map(u=>[u.id,u.name+' · '+u.id.slice(-4)]);
  if(!initialized){
   options('pet',w.pets.map(x=>[x.id,x.icon+' '+x.name]));$('#pet').value=p.pet;
-  $('#nickname').value=localStorage.studyNick||p.name;$('#suffix').value=p.suffix;
+  $('#nickname').value=p.card?p.name:'';$('#enter').disabled=false;$('#enter').textContent='进入小世界';preview();$('#suffix').value=p.suffix;
   initialized=true
  }
  put('wallet',esc(p.name)+'　·　Lv.'+(1+Math.floor(p.xp/40))+'　·　'+p.coins+' 学分币　·　'+p.xp+' XP');
- put('identity',tile(pet(p)+' '+esc(p.name)+'　'+p.owned.map(i=>w.goods[i]).join(' · ')));
+ if(!gate.hidden)return;
  showHunt();
  put('daily',tile((p.checked?'已签到':'待签到')+'　'+(p.egg?'盲盒已开':'盲盒待开'))+'参与三次挑战 '+Math.min(3,p.games)+'/3 · 奖励 15 币');
  put('banner',[w.broadcast?.until>now?'📢 '+esc(w.broadcast.text):'',w.boost>now?'双倍经验 '+secs(w.boost)+'s':'',w.merchant>now?'神秘商人营业中':''].filter(Boolean).join('　'));
@@ -109,11 +132,15 @@ function render(){
  put('spy',s?tile(esc(s.result|| (secs(s.ends)?w.hand?'你的词：'+w.hand:'已加入 '+s.ids.length+' 人':'本轮已超时')))+s.ids.map(k=>tile(name(k)+'　'+esc(s.clues[k]||'…')+(s.votes[k]?' ✓':''))).join(''):'');
  const a=r.paint;
  put('hint',a?tile(esc(a.result||(!secs(a.ends)?'本轮结束':(w.hint?'请画：'+w.hint:name(a.painter)+' 正在画')+' · '+secs(a.ends)+' 秒'))):'等待画手');
- if(!stroke&&painting!==JSON.stringify(a?.lines||[])){painting=JSON.stringify(a?.lines||[]);ctx.clearRect(0,0,500,300);(a?.lines||[]).forEach(line)}
+ if(stroke&&(!a||a.result||!w.hint||!secs(a.ends))){clearTimeout(chunkTimer);chunkTimer=null;penId=stroke=null;painting=''}
+ const active=a&&!a.result&&secs(a.ends)>0;
+ $('#topicRow').hidden=!!active;$('#erase').hidden=!(active&&w.hint);$('#answerRow').hidden=!(active&&!w.hint);
+ canvas.style.cursor=active&&w.hint?'crosshair':'default';
+ if(!stroke&&!queued&&painting!==JSON.stringify(a?.lines||[])){painting=JSON.stringify(a?.lines||[]);ctx.clearRect(0,0,500,300);(a?.lines||[]).forEach(line)}
  const icons={'小黄鸡':'🐥','金鸡':'🏆','机械鸡':'🤖','暴走鸡':'🔥','程序员鸡':'💻'};
  const hour=(new Date().getUTCHours()+8)%24;
  put('nest',tile((p.owned.includes(4)?'☁️ ':'')+(hour<7||hour>=22?'💤 归巢休息':({雨:'☔ 打伞巡逻',雪:'⛄ 围炉取暖',炎热:'🌀 吹风扇',樱花:'🌸 赏花',晴:'🌞 晒太阳'})[w.weather])+' · 召集 '+w.riot.length+'/3')+p.chicks.map(c=>icons[c]+c).join(' ')+(p.stolen?' · 借来的'+p.borrow:''));
- const ep=episodes[w.story];put('story',tile(w.day+' · '+ep[0])+'<p>'+ep[1]+'</p>'+[0,1].map(i=>btn('story',ep[i+2]+' '+Object.values(w.votes).filter(v=>v===i).length+(w.votes[id]===i?' ✓':''),i)).join('')+'<p>明日按票数进入下一集，平票走第一条路线。</p>');
+
  put('goods',w.goods.map((g,i)=>'<div>'+g+'<br>'+(p.owned.includes(i)?'已装备':i===6&&!(w.merchant>now)?'等待商人':btn('buy',(i+1)*10+' 币',i))+'</div>').join(''));
  if(w.riotAt>now-8000&&riot!==w.riotAt){riot=w.riotAt;rain('🐔',32)}
  if(w.fx>now-6000&&fx!==w.fx){fx=w.fx;rain('🎊',26)}
@@ -122,24 +149,62 @@ function render(){
 
 let pending=0;
 async function sync(op,args={}){
- if(!op&&(pending||document.hidden))return;
+ if(!op&&(pending||document.hidden||(w&&!gate.hidden)))return;
  const version=++revision;pending++;
  try{
  const url=admin?'/api/admin/chat?mode=member':'/api/chat';
  const resp=await fetch(url+(op?'':(admin?'&':'?')+'action=world'),{cache:'no-store',...(op?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'world',op,...args})}:{})});
  const data=await resp.json();if(!resp.ok)throw Error(data.error||'请求失败');
- if(version===revision){drift=(data.serverTime||Date.now())-Date.now();w=data;render()}
+ if(version===revision){drift=(data.serverTime||Date.now())-Date.now();w=data;if(op==='join'){gate.hidden=true;$('main').hidden=false;tab();window.scrollTo(0,0)}render()}
  if(op&&!['stroke','type'].includes(op))toast(data.msg);
- if(op==='fight'&&data.msg.includes('红温'))rain('🔥',16);if(op==='egg'&&/金鸡|机械鸡|程序员鸡|暴走鸡/.test(data.msg)){rain('🏆',24);toast('这把高端局！'+data.msg)}
+ if(op==='paint')$('#topic').value='';if(op==='guess')$('#guess').value='';if(op==='fight'&&data.msg.includes('红温'))rain('🔥',16);if(op==='egg'&&/金鸡|机械鸡|程序员鸡|暴走鸡/.test(data.msg)){rain('🏆',24);toast('这把高端局！'+data.msg)}
  }catch(e){toast(e.message)}
  finally{pending--}
 }
 const canvas=$('canvas'),ctx=canvas.getContext('2d');
-function line(a){ctx.beginPath();ctx.strokeStyle='#144939';ctx.lineWidth=4;ctx.lineCap='round';for(let n=0;n<a.length;n+=2)ctx.lineTo(a[n],a[n+1]);ctx.stroke()}
+function line(a){if(a.length===4&&a[0]===a[2]&&a[1]===a[3]){ctx.beginPath();ctx.fillStyle='#144939';ctx.arc(a[0],a[1],2,0,Math.PI*2);ctx.fill();return}ctx.beginPath();ctx.strokeStyle='#144939';ctx.lineWidth=4;ctx.lineCap='round';for(let n=0;n<a.length;n+=2)ctx.lineTo(a[n],a[n+1]);ctx.stroke()}
 function point(e){const r=canvas.getBoundingClientRect();return [Math.round(Math.max(0,Math.min(500,500*(e.clientX-r.left)/r.width))),Math.round(Math.max(0,Math.min(300,300*(e.clientY-r.top)/r.height)))]}
-canvas.onpointerdown=e=>{if(!w?.hint||!secs(w.rooms.paint.ends))return;canvas.setPointerCapture(e.pointerId);stroke=point(e)};
-canvas.onpointermove=e=>{if(stroke&&stroke.length<240){stroke.push(...point(e));line(stroke.slice(-4))}};
-canvas.onpointerup=canvas.onpointercancel=()=>{if(stroke){const points=stroke;stroke=null;painting='';sync('stroke',{points})}};
+let penId=null,queued=0,chain=Promise.resolve(),chunkTimer;
+function enqueue(op,params={}){
+ const key=w.rooms.paint.ends;
+ queued++;
+ chain=chain.then(()=>sync(op,{...params,key})).finally(()=>{queued--;if(!queued&&!stroke){painting='';render()}});
+}
+function flush(end){
+ clearTimeout(chunkTimer);chunkTimer=null;
+ if(!stroke)return;
+ if(stroke.length>=4)enqueue('stroke',{points:stroke});
+ stroke=end?null:stroke.slice(-2);
+ if(end)penId=null
+}
+function appendPoint(e){
+ const xy=point(e);
+ if(xy[0]===stroke[stroke.length-2]&&xy[1]===stroke[stroke.length-1])return;
+ stroke.push(...xy);line(stroke.slice(-4));
+ if(stroke.length>=240)flush(false);
+ if(!chunkTimer)chunkTimer=setTimeout(()=>flush(false),360)
+}
+canvas.onpointerdown=e=>{
+ const a=w?.rooms.paint;
+ if(stroke||!a||a.result||!w.hint||!secs(a.ends)||e.button!==0)return;
+ canvas.setPointerCapture(e.pointerId);penId=e.pointerId;stroke=point(e);
+};
+canvas.onpointermove=e=>{
+ if(stroke&&penId===e.pointerId){
+  const samples=e.getCoalescedEvents?.()||[];
+  if(samples.length)samples.forEach(appendPoint);else appendPoint(e)
+ }
+};
+canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
+ if(!stroke||penId!==e.pointerId)return;
+ if(e.type==='pointerup')appendPoint(e);
+ if(stroke.length===2){stroke.push(...stroke);line(stroke)}
+ flush(true)
+};
+$('#guess').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#guessBtn').click()};
+$('#topic').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#paintBtn').click()};
+
+
 $('#typingCode').onpaste=e=>e.preventDefault();
 let typing;
 $('#typingCode').oninput=e=>{const text=e.target.value;clearTimeout(typing);typing=setTimeout(()=>sync('type',{text}),170)};
@@ -147,11 +212,13 @@ $('#buttons').innerHTML=[['hunt','全班抓鸡赛 · 60 秒'],['endHunt','结束
 document.onclick=e=>{
  const b=e.target.closest('button');if(!b)return;
  if(b.dataset.page){location.hash=b.dataset.page;return}
- if(!w)return;
+ if(!w||!gate.hidden)return;
  if(b.dataset.event)return sync('event',{kind:b.dataset.event,text:b.dataset.event==='weather'?b.textContent:val('announcement')});
  const op=b.dataset.op;
  if(!op)return;
- const params={join:{name:val('nickname'),pet:val('pet'),text:val('suffix')},gift:{amount:+val('amount'),count:+val('count')},clue:{text:val('clue')},guess:{text:val('guess')},fight:{target:val('rival')},steal:{target:val('friend')},spyVote:{target:val('suspect')}};
+ if(op==='clear'){if(stroke)flush(true);ctx.clearRect(0,0,500,300);enqueue('clear');return}
+ if(op==='guess'&&!val('guess').trim()){toast('请先输入答案');return}
+ const params={paint:{text:val('topic').trim()},join:{name:val('nickname'),pet:val('pet'),text:val('suffix')},gift:{amount:+val('amount'),count:+val('count')},clue:{text:val('clue')},guess:{text:val('guess'),key:w.rooms.paint?.ends},fight:{target:val('rival')},steal:{target:val('friend')},spyVote:{target:val('suspect')}};
  sync(op,params[op]||{i:+b.dataset.i,key:op==='vote'?+b.dataset.key:b.dataset.key})
 };
 fetch('/api/admin/session',{cache:'no-store'}).then(x=>x.json()).then(x=>{admin=x.authenticated;$('#ops').hidden=!admin;$('#login').hidden=admin}).catch(()=>{}).finally(()=>{sync();setInterval(()=>sync(),1800)});

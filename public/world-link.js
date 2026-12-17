@@ -45,7 +45,7 @@ if(chat){
  window.classPlay={
   command(text){
    const pick=a=>a[Math.floor(Math.random()*a.length)];
-   if(text==='/掷骰子')return '🎲 掷出了 '+(1+Math.floor(Math.random()*6))+' 点';
+   if(text==='/掷骰子')return text;
    if(text==='/抽签')return '🎋 今日签 · '+pick(['编译一次过','今天宜摸鱼','下课铃提前响','Bug 自己离开了']);
    if(text==='/发疯')return pick(['我勒个豆，键盘离家出走了！','红温了！谁把我的分号偷了？','包的，老弟！今天我替电脑上课。']);
    return text;
@@ -72,12 +72,13 @@ if(chat){
    action('谁是卧底 / 你画我猜',()=>location.href='/world.html#party');
    action('打字竞速 / 拳王 / 大富翁',()=>location.href='/world.html#games');
    action('进入游戏大厅',()=>location.href='/world.html');
-   action('改拍一拍后缀 / 商店',()=>location.href='/world.html#hall');
+   action('换名片 / 商店',()=>location.href='/world.html#hall');
    action('发全班红包',()=>location.href='/world.html#events');
    for(const x of state.packets)if(x.left&&!x.claims[state.me.id])action('🧧 '+x.by+' · 剩 '+x.left+' 份',()=>sync('claim',{key:x.key}));
    if(state.poll){menu.append(make('p',state.poll.question));['赞成','反对'].forEach((label,i)=>action(label,()=>sync('vote',{key:state.poll.key,i})))}
    if(admin)action('主持活动 / 发起投票',()=>location.href='/world.html#events');
-   for(const cmd of ['/掷骰子','/抽签','/发疯'])action(cmd,()=>{box.value=cmd;box.focus()});
+   action('🎲 掷骰子',()=>{if(busy||recording||media||documentFile||box.value.trim()){say('请先发送输入框中的内容');return}box.value='/掷骰子';$('form').requestSubmit()});
+   for(const cmd of ['/抽签','/发疯'])action(cmd,()=>{box.value=cmd;box.focus()});
   }catch(e){say(e.message)}
  };
 }else{

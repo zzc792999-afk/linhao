@@ -1,7 +1,7 @@
 import {world} from './world.js';
 import {isIP} from 'node:net';
 import {promisify} from 'node:util';
-import {scrypt,timingSafeEqual,createHash,randomUUID} from 'node:crypto';
+import {scrypt,timingSafeEqual,createHash,randomInt,randomUUID} from 'node:crypto';
 
 const idFor=owner=>createHash('sha256').update('study:'+owner).digest('hex').slice(0,24);
 const validId=id=>typeof id==='string' && /^[a-f0-9]{24}$/.test(id);
@@ -239,7 +239,7 @@ export function createChat(db,readJson){
         }
         if(!name||name.length>16||text.length>500||(!text&&!media&&!file))return fail('请填写昵称和消息，消息最多 500 字');
         if(media&&(media.length>820000||!/^data:(image\/(jpeg|png|webp|gif)|audio\/(webm|ogg|mpeg|wav|mp4|x-wav));base64,[a-z0-9+/]+=*$/i.test(media)))return fail('文件格式不支持或超过 600 KB');
-        message={id:randomUUID(),author:me,name,text,time:Date.now(),media,file,
+        message={id:randomUUID(),author:me,name,...(text==='/掷骰子'&&!media&&!file?{die:randomInt(1,7),text:''}:{text}),time:Date.now(),media,file,
           reply:messages.find(m=>m.id===b.reply)?.id,mention:validId(b.mention)?b.mention:null};
         if(dm){
           for(const id of members){

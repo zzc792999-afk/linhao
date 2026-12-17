@@ -1,1 +1,24 @@
 *{box-sizing:border-box}body{margin:0;background:#f6f5ec;color:#163f35;font:15px/1.65 "Microsoft YaHei",sans-serif}header,main{margin:auto;max-width:1040px;padding:12px 20px}header,.hero,nav{display:flex;align-items:center;justify-content:space-between;gap:8px}header{padding-top:21px}a{color:#126657;text-decoration:none;font-weight:bold}.hero{padding:26px 34px;background:#12463b;color:white;border-radius:23px;overflow:hidden;position:relative}.hero small{letter-spacing:3px;color:#ffe383}.hero h1{font-size:clamp(24px,4vw,42px);margin:4px 0;line-height:1.4}.sun{background:#ffd779;border-radius:50%;font-size:66px;width:122px;height:122px;text-align:center;line-height:122px;transform:rotate(12deg)}nav{margin:16px 0;flex-wrap:wrap}button,input,select{max-width:100%;padding:10px 13px;border-radius:11px;border:1px solid #d9e0d9;background:white;color:inherit;font:inherit;margin:4px 4px 4px 0}button{cursor:pointer;background:#126653;color:white;border:none;font-weight:bold}button:hover{background:#237f6d}nav button{flex:auto;background:#e5ebdf;color:#184138;margin:0}nav button.active,nav button:hover{background:#ffd779;color:#123}section,#board,#goods{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}article{background:#fffefa;border:1px solid #dbe3d7;padding:22px;border-radius:18px;overflow-wrap:anywhere}h2{margin:0 0 12px;font-size:20px}p{color:#597269;margin:10px 0}section[hidden],[hidden]{display:none!important}.wide{grid-column:1/-1}#board,#goods{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}#board div,#goods div,.tile{padding:12px;background:#eef3e8;border-radius:12px;margin:5px 0}#board .here{background:#ffdf88}#typingCode,canvas{width:100%}canvas{touch-action:none;border:1px dashed #8ca8a1;background:white;border-radius:12px}#toast{position:fixed;bottom:6%;left:50%;transform:translateX(-50%);background:#173d34;color:white;border-radius:14px;padding:12px 18px;pointer-events:none;z-index:20;max-width:94vw}#toast:empty{display:none}#banner:not(:empty){background:#ffe3a4;padding:9px;margin-bottom:10px;border-radius:10px}progress{accent-color:#188160;max-width:60%}code{display:block;font-size:18px;background:#173d34;color:white;padding:12px;white-space:pre-wrap}#nest{font-size:19px}.fall{position:fixed;z-index:50;top:-10vh;pointer-events:none;animation:down 3s linear forwards;font-size:26px}@keyframes down{to{transform:translate(40px,120vh) rotate(360deg)}}@media(max-width:680px){header strong,.sun{display:none}section{display:block}article{margin-bottom:12px;padding:16px}main{padding:8px 12px}.hero{padding:22px}nav{gap:4px}nav button{padding:8px;font-size:14px}#board,#goods{grid-template-columns:1fr 1fr}#toast{width:max-content}}
+
+.hero{padding:0;background:#12463b;display:grid;grid-template-columns:40% 60%;gap:0}
+.hero>div:first-child{padding:22px 8px 22px 24px}
+.hero h1{font-size:clamp(22px,3vw,33px)}
+#park{position:relative;overflow:hidden;align-self:stretch;min-height:265px;isolation:isolate;background:#b7e7f3}
+#park svg{position:absolute;inset:0}
+#runner,#runner:hover{position:absolute;left:46%;top:61%;background:transparent;padding:0;margin:0;width:72px;height:72px;touch-action:manipulation;filter:drop-shadow(0 5px 1px #17332a38);opacity:1}
+#runner img{width:100%;height:100%;pointer-events:none}
+#runner:disabled{animation:bob25 2s infinite;cursor:default}
+@keyframes bob25{50%{transform:translateY(-7px) rotate(6deg)}}
+@media(prefers-reduced-motion:reduce){#runner:disabled{animation:none}}
+#meter:not(:empty){position:absolute;top:10px;left:12px;background:#104435e8;border-radius:24px;padding:3px 12px;pointer-events:none}
+#playHunt{background:#ffdb78;color:#163f35;margin:12px 0 6px}
+#huntTop{font-size:13px;overflow-wrap:anywhere;color:#fff4c7}
+.sprite{width:45px;height:45px;object-fit:contain;vertical-align:middle}
+#identity .sprite,.duel .sprite,.chief .sprite{width:74px;height:74px}
+#board .sprite{width:31px;height:31px}
+#board>div{border-bottom:4px solid #b8ceaf}
+#board>div:nth-child(3n):not(.here){background:#e3f2fa;border-color:#bedade}
+.duel,.chief{display:flex;align-items:center;justify-content:space-around;background:#fff2cb;padding:8px;border-radius:14px;margin:8px 0;font-weight:bold}
+.duel b{font:italic 900 26px Georgia;color:#c34c33}
+.chief progress{display:block;accent-color:#da5437;max-width:100%}
+@media(max-width:680px){.hero{grid-template-columns:100%}.hero>div:first-child{padding:14px 18px}#park{min-height:225px}.hero small{display:none}#runner,#runner:hover{width:62px;height:62px}}

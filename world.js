@@ -31,9 +31,9 @@ function state(w,id,t,full){
  const hand=spy?.active&&spy.ids.includes(id)?secret.words[+(secret.who===id)]:'';
  const paint=rooms.paint;
  const hint=paint?.painter===id?secret.draw:'';
- const common={me:w.people[id]||fresh(id),people:users(w),weather:w.weather,boost:w.boost,broadcast:w.broadcast,riotAt:w.riotAt,hatches:w.hatches||[],packets:w.bag.filter(x=>x.until>t),poll:w.poll,merchant:w.merchant,fx:w.fx};
+ const common={serverTime:Date.now(),me:w.people[id]||fresh(id),people:users(w),weather:w.weather,boost:w.boost,broadcast:w.broadcast,riotAt:w.riotAt,hatches:w.hatches||[],packets:w.bag.filter(x=>x.until>t),poll:w.poll,merchant:w.merchant,fx:w.fx};
  if(!full)return {...common,reactions:w.reactions};
- return {...common,rooms,hand,hint,pets,goods,land,owned:w.land,log:w.log,day:w.day,story:w.story,votes:w.votes,riot:w.riot,boss:w.boss};
+ return {...common,rooms,hand,hint,pets,goods,land,owned:w.land,log:w.log,day:w.day,story:w.story,votes:w.votes,riot:w.riot,boss:w.boss,hunt:w.hunt};
 }
 export async function world(db,owner,id,b,admin,get,send){
  const op=b.op;
@@ -95,10 +95,23 @@ export async function world(db,owner,id,b,admin,get,send){
      w.boss.hp=Math.max(0,w.boss.hp-5-roll(12)-Math.min(10,Math.floor(p.xp/40)));
      w.boss.ids[id]=true;msg='命中！剩余 '+w.boss.hp+' HP';
      if(!w.boss.hp){for(const who of Object.keys(w.boss.ids))reward(w.people[who],30);log('全班击败了巨型鸡王，参战同学各得 30 币')}game();break}
+    case 'huntScore':{
+     const h=w.hunt;
+     requireIt(h&&h.key===b.key&&t<h.until,'比赛已结束，本成绩仅计入练习');
+     requireIt(t-h.key>=14000&&Number.isInteger(b.n)&&b.n>=0&&b.n<=100,'成绩无效');
+     h.scores[id]=Math.max(h.scores[id]||0,b.n);
+     msg='已上榜 · 本轮最佳 '+h.scores[id]+' 只';break}
     case 'event':{
      requireIt(admin,'仅管理员可用');
      switch(b.kind){
-      case 'boss':w.boss={hp:300,ids:{}};break;
+      case 'hunt':requireIt(!(w.hunt?.until>t),'抓鸡赛进行中');w.hunt={key:t,until:t+60000,scores:{}};break;
+      case 'endHunt':if(w.hunt)w.hunt.until=t;break;
+      case 'endBoss':w.boss=null;break;
+      case 'endPoll':w.poll=null;break;
+      case 'endBoost':w.boost=0;break;
+      case 'endMerchant':w.merchant=0;break;
+      case 'clearBroadcast':w.broadcast=null;break;
+      case 'boss':requireIt(!w.boss?.hp,'鸡王还在场上');w.boss={hp:300,ids:{}};break;
       case 'merchant':w.merchant=t+900000;break;
       case 'boost':w.boost=t+900000;break;
       case 'drop':packet(150,15,'全服空投');break;

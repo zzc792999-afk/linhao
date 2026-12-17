@@ -1,6 +1,17 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课间小世界 · 25计算机1</title><link rel="stylesheet" href="/world.css"></head><body>
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课间小世界 · 25计算机1</title><link rel="stylesheet" href="/world.css?v=park3"></head><body>
 <header><a href="/">‹ 班级首页</a><strong>25计算机1　/　课间小世界</strong><a href="/chat.html">学霸聊天室 ↗</a></header>
-<main><div id="banner"></div><div class="hero"><div><small>25 · COMPUTER CLUB</small><h1>下课了，玩一局？</h1><div id="wallet">连接中…</div></div><div class="sun">🐣</div></div>
+<main><div id="banner"></div><div class="hero"><div><small>25 · COMPUTER CLUB</small><h1>操场抓鸡赛</h1><div id="wallet">连接中…</div><button id="playHunt">练习抓鸡 · 15 秒</button><div id="huntTop"></div></div><div id="park">
+<svg viewBox="0 0 680 265" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" aria-hidden="true">
+<rect width="680" height="265" fill="#b7e7f3"/><circle cx="460" cy="65" r="35" fill="#ffed9d"/>
+<path d="M60 77q0-23 26-19q21-50 52 0q22-1 22 19M510 46q0-14 18-15q14-30 33 0q20-2 20 15" fill="white"/>
+<path d="M0 153Q105 42 265 143Q410 61 470 132Q591 50 680 128V265H0" fill="#7ec3a9"/>
+<g stroke="#29595c" stroke-width="3" stroke-linejoin="round"><path fill="#fff6da" d="M215 171V98H465V171"/><path fill="#ef8965" d="M199 105l24-22h236l24 22Z"/>
+<path d="M340 81V35l35 9-35 9" fill="#f86a4b"/><path fill="#ffe7ad" d="M295 175V86L340 61l45 25v89Z"/><circle cx="340" cy="100" r="17" fill="white"/><path d="M340 88v12h10" fill="none"/><path d="M318 174v-41h44v41M340 133v41M232 119h18v21h-18zM262 119h18v21h-18zM400 119h18v21h-18zM430 119h18v21h-18z" fill="#66a8b0"/>
+<g id="grove"><path d="M175 176v-55"/><path fill="#57b481" d="M132 132q-10-29 14-39q25-55 56-5q41 44-10 53q-43 9-60-9Z"/><path d="M175 164v-56m0 22 14-13" fill="none"/></g><use href="#grove" x="330"/></g>
+<path d="M0 173Q250 144 680 176V265H0" fill="#b6da75"/><ellipse cx="340" cy="273" rx="290" ry="88" fill="#f0a274"/><ellipse cx="340" cy="273" rx="261" ry="73" fill="none" stroke="#fff4d7" stroke-width="3"/><ellipse cx="340" cy="273" rx="226" ry="58" fill="#cae888"/></svg>
+<button id="runner" aria-label="抓住小鸡" disabled><img draggable="false" alt="" src="/assets/mascots-v1/chicken.svg"></button>
+<strong id="meter"></strong></div>
+</div>
 <nav id="tabs"></nav>
 <section id="hall" data-tab="广场">
 <article><h2>我的名片</h2><div id="identity"></div><input id="nickname" maxlength="16" placeholder="昵称"><select id="pet"></select><input id="suffix" maxlength="15" placeholder="拍一拍后缀"><button data-op="join">保存名片</button><p>进度跟随当前浏览器。切换电脑或清除浏览器数据会换身份。</p></article>
@@ -9,7 +20,7 @@
 <article><h2>今日抽象新闻</h2><div id="feed"></div></article>
 </section>
 <section id="games" data-tab="对战">
-<article><h2>班级大逃杀</h2><p>让加入过小世界的角色参赛，看看谁能活到最后。</p><button data-op="arena">开始模拟</button><div id="arena"></div></article>
+<article><h2>班级大逃杀</h2><p>让加入过小世界的角色参赛，看看谁能活到最后。</p><button data-op="arena">开始模拟</button><div id="duel"></div><div id="arena"></div></article>
 <article><h2>班级拳王</h2><p>挑战同学的吉祥物。等级影响胜率，获胜 +4。</p><select id="rival"></select><button data-op="fight">发起对战</button><div id="ranks"></div></article>
 <article class="wide"><h2>教室大富翁</h2><p>经过起点 +6，空地 12 币，踩到同学的地盘支付 3 币。每天重置。</p><div id="board"></div><button data-op="move">掷骰子</button><button data-op="land">买下脚下的地块</button></article>
 <article class="wide"><h2>打字竞速</h2><p>首位加入后 6 秒开跑，1 分钟一局。输入下方整行代码。</p><button data-op="race">加入竞速</button><div id="race"></div><input id="typingCode" autocomplete="off" spellcheck="false" placeholder="开赛后在这里输入"><div id="progress"></div></article>
@@ -25,4 +36,4 @@
 <section id="store" data-tab="商店"><article class="wide"><h2>学分币小卖部</h2><p>仅游戏积分，不能充值或兑换现金。购买后自动装备。</p><div id="goods"></div><button data-op="effect">释放全屏彩带</button></article></section>
 <section id="events" data-tab="活动"><article><h2>全班红包</h2><input id="amount" type="number" min="1" max="200" value="10" aria-label="学分币"><input id="count" type="number" value="3" min="1" max="20" aria-label="份数"><button data-op="gift">发送随机红包</button><p>先填总币数，再填份数。全班可领，1 小时后过期，剩余金额不退。</p><div data-events></div><button data-op="boss">攻击鸡王</button></article>
 <article id="ops" hidden><h2>管理员活动台</h2><div id="buttons"></div><input id="announcement" maxlength="100" placeholder="广播内容或投票问题"><button data-event="broadcast">广播 10 分钟</button><button data-event="poll">发起赞成 / 反对投票</button><p>新投票将替换上一轮。商人和双倍经验各持续 15 分钟。</p></article><article id="login"><h2>活动主持人</h2><a href="/admin">登录后台后再返回这里 →</a></article></section>
-</main><aside id="toast" role="status"></aside><script src="/world.js"></script></body></html>
+</main><aside id="toast" role="status"></aside><script src="/world.js?v=park3"></script></body></html>

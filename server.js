@@ -66,7 +66,7 @@ export async function createApp(dataDir = process.env.DATA_DIR || path.join(root
         allowedPages.push('2e3e59b8e9a904ddb6936dec7a10a6d3.txt');
         allowedPages.push('club.css','club-client.js','club-admin.js');
         allowedPages.push('hen-show.css','hen-show.js');
-        allowedPages.push('chat.html','duty.html','duty.css','duty-client.js');
+        allowedPages.push('world.html','world.js','world.css','world-link.js','chat.html','duty.html','duty.css','duty-client.js');
         if (!isAllowedAsset && !allowedPages.includes(relative)) return send(404,{error:'页面不存在'});
         let content;
         try {

@@ -1,0 +1,177 @@
+import {randomInt as roll} from 'node:crypto';
+import {mascots} from './arcade-database.js';
+
+const pick=a=>a[roll(a.length)];
+const pets=mascots.map(({id,baseName,emoji})=>({id,name:baseName,icon:emoji}));
+const goods=['薄荷气泡','流光头像框','摸鱼专家','星光皮肤','云朵鸡窝','彩带特效','限定金冠'];
+const land=['起点','靠窗座位','粉笔盒','黑板','小卖部','机房','讲台','后门'];
+const pairs=[['粉笔','白板笔'],['键盘','打字机'],['机房','网吧'],['班长','组长'],['可乐','雪碧'],['奶茶','咖啡'],['早读','自习'],['鸡蛋','鸭蛋']];
+const sentences=['while (chicken) { chicken.run(); }','console.log("hello class 25");','const score = Math.max(25, 100);','if (egg.ready) return "gg";'];
+const epics=['金鸡','机械鸡','暴走鸡','程序员鸡'];
+const cache=new WeakMap();
+const storeKey='world_25_v1';
+const day=t=>new Date(t+28800000).toISOString().slice(0,10);
+const valid=(x,max)=>Number.isInteger(x)&&x>=0&&x<max;
+const text=(x,n)=>typeof x==='string'?x.trim().slice(0,n):'';
+const initial=()=>({people:{},rooms:{},log:[],bag:[],reactions:{},weather:'晴',story:0});
+function requireIt(ok,msg='操作已过期，请刷新'){if(!ok)throw new Error(msg)}
+function fresh(id){return {id,name:'同学'+id.slice(-4),coins:60,xp:0,pet:'panda',owned:[],chicks:[],suffix:'的键盘',pos:0}}
+function nextDay(w,d){
+ if(w.day===d)return;
+ const old=w.votes||{};
+ const yes=Object.values(old).filter(v=>v===1).length;
+ if(w.day)w.story=(w.story+(2*yes>Object.keys(old).length?2:1))%5;
+ Object.assign(w,{day:d,votes:{},land:{},rooms:{},riot:[],log:[],hatches:[],round:0});
+ for(const p of Object.values(w.people))Object.assign(p,{pos:0,checked:false,egg:false,stolen:false,games:0,tasks:false,wins:0});
+}
+function users(w){return Object.fromEntries(Object.entries(w.people).map(([id,p])=>[id,{id,name:p.name,level:1+Math.floor(p.xp/40),pet:p.pet,owned:p.owned,suffix:p.suffix,pos:p.pos,chicks:p.chicks.slice(-1),wins:p.wins}]))}
+function state(w,id,t,full){
+ const {secret,...rooms}=w.rooms;
+ const spy=rooms.spy;
+ const hand=spy?.active&&spy.ids.includes(id)?secret.words[+(secret.who===id)]:'';
+ const paint=rooms.paint;
+ const hint=paint?.painter===id?secret.draw:'';
+ const common={me:w.people[id]||fresh(id),people:users(w),weather:w.weather,boost:w.boost,broadcast:w.broadcast,riotAt:w.riotAt,hatches:w.hatches||[],packets:w.bag.filter(x=>x.until>t),poll:w.poll,merchant:w.merchant,fx:w.fx};
+ if(!full)return {...common,reactions:w.reactions};
+ return {...common,rooms,hand,hint,pets,goods,land,owned:w.land,log:w.log,day:w.day,story:w.story,votes:w.votes,riot:w.riot,boss:w.boss};
+}
+export async function world(db,owner,id,b,admin,get,send){
+ const op=b.op;
+ const t=Date.now(),d=day(t);if(!get&&typeof op!=='string')return send(400,{error:'无效操作'});
+ const hatched=op==='egg'&&(await db.henFlock(d,owner)).hatched;
+ for(let attempt=0;attempt<8;attempt++){
+  const hit=cache.get(db);
+  const raw=get&&hit&&hit.expires>t?hit.raw:await db.setting(storeKey,null),w=raw?JSON.parse(raw):initial();
+  if(get&&(!hit||hit.expires<=t))cache.set(db,{raw,expires:t+900});
+  nextDay(w,d);
+  if(get)return send(200,state(w,id,t,b.view!=='chat'));
+  const p=w.people[id]||(w.people[id]=fresh(id));
+  const r=w.rooms,secret=r.secret||(r.secret={}),other=Object.prototype.hasOwnProperty.call(w.people,b.target)?w.people[b.target]:null;
+  let msg='已完成';
+  const log=s=>{w.log.unshift(s);w.log.length=Math.min(18,w.log.length);msg=s};
+  const earn=(person,n)=>{person.coins+=n;person.xp+=n*(w.boost>t?2:1)};
+  const pay=n=>{requireIt(p.coins>=n,'学分币不足');p.coins-=n};
+  const cool=(ms=1200)=>{requireIt(t>=(p['last_'+op]||0)+ms,'休息一下再来');p['last_'+op]=t};
+  const game=()=>{p.games++;if(p.games>=3&&!p.tasks){earn(p,15);p.tasks=true;msg+=' · 三次挑战奖励 +15'}};
+  const reward=(x,n)=>{earn(x,n);x.wins++;};
+  const packet=(amount,count,by)=>{requireIt(w.bag.filter(x=>x.until>t&&x.left).length<10,'请先领完几个红包');w.bag=[{key:id+t,by,amount,left:count,claims:{},until:t+3600000},...w.bag.filter(x=>x.until>t)].slice(0,15)};
+  try{
+   switch(op){
+    case 'join':{
+     const name=text(b.name,16);requireIt(name&&pets.some(x=>x.id===b.pet),'填写昵称并选择吉祥物');
+     p.name=name;p.pet=b.pet;p.suffix=text(b.text,15)||'的键盘';msg='资料已保存';break}
+    case 'sign':requireIt(!p.checked,'今天已经签到');p.checked=true;earn(p,20);msg='签到成功 +20';break;
+    case 'buy':{
+     const i=b.i;requireIt(valid(i,7)&&!p.owned.includes(i)&&(i!==6||w.merchant>t),'商品不可购买');
+     pay((i+1)*10);p.owned.push(i);msg='已装备'+goods[i];break}
+    case 'egg':{
+     requireIt(!p.egg,'今天已开过盲盒');
+     if(!hatched)requireIt(await db.hatchHenChick(d,owner)|| (await db.henFlock(d,owner)).hatched,'孵化失败');
+     p.egg=true;const chick=roll(100)<24?pick(epics):'小黄鸡';w.hatches=[...(w.hatches||[]),chick].slice(-60);
+     p.chicks=[...p.chicks,chick].slice(-20);
+     const bonus=roll(4);if(bonus===1||bonus===2)earn(p,10);
+     const gift=goods.findIndex((g,i)=>i<6&&!p.owned.includes(i));
+     if(bonus===3&&gift>=0)p.owned.push(gift);
+     log(p.name+' 孵出了'+chick+' · '+(!bonus?'滚木':bonus===3?(gift<0?'全套装扮已集齐':goods[gift]):'学分币 +10'));break}
+    case 'steal':requireIt(other&&other!==p&&other.chicks.length&&!p.stolen,'每天只能借一只鸡');p.stolen=true;p.borrow=pick(other.chicks);log(p.name+' 从 '+other.name+' 的鸡窝借来一只'+p.borrow+'，明天归还');break;
+    case 'riot':requireIt(!w.riot.includes(id),'已加入');w.riot.push(id);if(w.riot.length>=3){w.riotAt=t;w.riot=[];log('鸡群暴动！三名同学打开了鸡窝大门')}else msg='已召集 '+w.riot.length+'/3';break;
+    case 'story':requireIt(valid(b.i,2));w.votes[id]=b.i;msg='投票成功，明天揭晓';break;
+    case 'gift':requireIt(valid(b.amount,201)&&valid(b.count,21)&&b.count>0&&b.amount>=b.count,'红包限 1–200 币，最多 20 份');pay(b.amount);packet(b.amount,b.count,p.name);msg='已发到全班，1 小时内可领';break;
+    case 'claim':{
+     const x=w.bag.find(v=>v.key===b.key);requireIt(x&&x.until>t&&x.left&&!x.claims[id],'已经领过或抢光啦');
+     const n=x.left===1?x.amount:1+roll(Math.min(x.amount-x.left+1,Math.ceil(x.amount*2/x.left)));
+     x.left--;x.amount-=n;x.claims[id]=n;p.coins+=n;msg='抢到了 '+n+' 学分币';break}
+    case 'react':{
+     requireIt(/^[a-f0-9-]{36}$/.test(b.key)&&valid(b.i,4));
+     const history=JSON.parse(await db.setting('study_chat_v1','[]'));
+     requireIt(history.some(m=>m.id===b.key&&!m.system),'仅支持主群消息');
+     const group=w.reactions[b.key]||(w.reactions[b.key]={});
+     if(group[id]===b.i)delete group[id];else group[id]=b.i;
+     w.reactions=Object.fromEntries(Object.entries(w.reactions).slice(-80));msg='已更新回应';break}
+    case 'vote':requireIt(w.poll&&b.key===w.poll.key&&valid(b.i,2));w.poll.votes[id]=b.i;msg='已投票';break;
+    case 'effect':requireIt(p.owned.includes(5),'先在商店购买彩带');cool(30000);w.fx=t;msg='彩带发射！';break;
+    case 'boss':{
+     requireIt(w.boss?.hp>0,'等待管理员召唤');cool(1200);
+     w.boss.hp=Math.max(0,w.boss.hp-5-roll(12)-Math.min(10,Math.floor(p.xp/40)));
+     w.boss.ids[id]=true;msg='命中！剩余 '+w.boss.hp+' HP';
+     if(!w.boss.hp){for(const who of Object.keys(w.boss.ids))reward(w.people[who],30);log('全班击败了巨型鸡王，参战同学各得 30 币')}game();break}
+    case 'event':{
+     requireIt(admin,'仅管理员可用');
+     switch(b.kind){
+      case 'boss':w.boss={hp:300,ids:{}};break;
+      case 'merchant':w.merchant=t+900000;break;
+      case 'boost':w.boost=t+900000;break;
+      case 'drop':packet(150,15,'全服空投');break;
+      case 'weather':requireIt(['晴','雨','雪','樱花','炎热'].includes(b.text));w.weather=b.text;break;
+      case 'broadcast':requireIt(text(b.text,100));w.broadcast={text:text(b.text,100),until:t+600000};break;
+      case 'poll':requireIt(text(b.text,70));w.poll={key:t,question:text(b.text,70),votes:{}};break;
+      default:requireIt(false);
+     }
+     msg='全班活动已更新';break}
+    case 'arena':{
+     cool(2500);
+     const ids=Object.keys(w.people);requireIt(ids.length>=2,'至少需要两人进入小世界');
+     const highlights=[];
+     while(ids.length>1){
+      const [loser]=ids.splice(roll(ids.length),1);
+      if(ids.length<=6)highlights.push(w.people[loser].name+pick([' 被粉笔打中',' 掉进回收站',' 被鸡群带走',' 忘记保存存档',' 滑进了操场']));
+     }
+     const winner=w.people[ids[0]];r.arena=highlights.concat(winner.name+' 笑到最后！');
+     reward(winner,6);log('大逃杀冠军 · '+winner.name);game();break}
+    case 'fight':{
+     requireIt(other&&other!==p,'请选择对手');cool(3000);
+     const won=roll(100)<50+Math.max(-20,Math.min(20,Math.floor((p.xp-other.xp)/40)));
+     const winner=won?p:other;reward(winner,4);
+     log(p.name+' 挑战 '+other.name+'，'+winner.name+' 获胜！'+(won?'这把高端局':'红温了'));game();break}
+    case 'move':{
+     cool(3500);const steps=1+roll(6);
+     if(p.pos+steps>=8)earn(p,6);p.pos=(p.pos+steps)%8;
+     const landlord=w.people[w.land[p.pos]];
+     msg='掷出 '+steps+' · '+land[p.pos];
+     if(landlord&&landlord!==p){const rent=Math.min(3,p.coins);pay(rent);landlord.coins+=rent;msg+=' · 租金 '+rent}
+     game();break}
+    case 'land':requireIt(p.pos&&!w.land[p.pos],'这里不能购买');pay(12);w.land[p.pos]=id;log(p.name+' 买下了'+land[p.pos]);break;
+    case 'spyJoin':
+     if(!r.spy||r.spy.result||t>r.spy.ends)r.spy={ids:[],votes:{},clues:{},ends:t+600000};
+     requireIt(!r.spy.active&&r.spy.ids.length<12&&!r.spy.ids.includes(id),'已加入或游戏已开始');
+     r.spy.ids.push(id);break;
+    case 'spyStart':{
+     const s=r.spy;requireIt(s&&!s.active&&s.ids.includes(id)&&s.ids.length>=3,'至少 3 人加入才能开始');
+     s.active=true;s.ends=t+600000;secret.words=pick(pairs);secret.who=pick(s.ids);break}
+    case 'clue':{
+     const s=r.spy;requireIt(s?.active&&s.ids.includes(id)&&text(b.text,50),'请输入线索');s.clues[id]=text(b.text,50);break}
+    case 'spyVote':{
+     const s=r.spy;requireIt(s?.active&&s.ids.includes(id)&&s.ids.includes(b.target)&&b.target!==id,'请选择其他玩家');
+     s.votes[id]=b.target;
+     if(Object.keys(s.votes).length===s.ids.length){
+      const count=x=>Object.values(s.votes).filter(y=>y===x).length;
+      const caught=s.ids.every(x=>x===secret.who||count(x)<count(secret.who));
+      s.active=false;s.result=(caught?'平民获胜':'卧底逃脱')+' · 卧底是 '+w.people[secret.who].name+' · '+secret.words.join(' / ');
+      for(const x of s.ids)if((x!==secret.who)===caught)reward(w.people[x],10);
+      log(s.result);game()
+     }break}
+    case 'paint':requireIt(!r.paint||r.paint.ends<t||r.paint.result,'本轮还未结束');r.paint={painter:id,ends:t+90000,lines:[]};secret.draw=pick(['台式电脑','恐龙','书包','雨伞','向日葵','大熊猫','小鸡','篮球','企鹅','猫头鹰','西瓜']);break;
+    case 'stroke':{
+     const g=r.paint;requireIt(g?.painter===id&&!g.result&&t<g.ends);
+     requireIt(Array.isArray(b.points)&&b.points.length<=240&&b.points.length%2===0&&b.points.every(v=>valid(v,501))&&g.lines.length<100,'最多 100 笔');
+     g.lines.push(b.points);break}
+    case 'clear':requireIt(r.paint?.painter===id);r.paint.lines=[];break;
+    case 'guess':{
+     const g=r.paint;requireIt(g&&g.painter!==id&&!g.result&&t<g.ends);
+     requireIt(text(b.text,20)===secret.draw,'没猜中，再试试');
+     reward(p,10);reward(w.people[g.painter],6);g.result=p.name+' 猜中了 '+secret.draw;log(g.result);game();break}
+    case 'race':{
+     if(!r.race||r.race.ends<t)r.race={start:t+6000,ends:t+66000,phrase:pick(sentences),progress:{}};
+     requireIt(t<r.race.start,'请等下一轮');r.race.progress[id]=0;break}
+    case 'type':{
+     const g=r.race;requireIt(g&&t>=g.start&&t<g.ends&&typeof g.progress[id]==='number'&&g.progress[id]<100);
+     requireIt(typeof b.text==='string'&&g.phrase.startsWith(b.text),'有错字，检查一下');
+     g.progress[id]=Math.floor(b.text.length*100/g.phrase.length);
+     if(b.text===g.phrase){if(!g.first){g.first=id;log(p.name+' 拿下打字冠军')}reward(p,g.first===id?12:5);game()}break}
+    default:requireIt(false,'未识别的操作')
+   }
+  }catch(e){return send(400,{error:e.message})}
+  if(await db.compareSetting(storeKey,raw,JSON.stringify(w))){cache.delete(db);return send(200,{...state(w,id,t,b.view!=='chat'),msg})}
+ }
+ return send(409,{error:'同学们同时操作，请重试'})
+}

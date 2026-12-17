@@ -1,3 +1,4 @@
+import {world} from './world.js';
 import {isIP} from 'node:net';
 import {promisify} from 'node:util';
 import {scrypt,timingSafeEqual,createHash,randomUUID} from 'node:crypto';
@@ -101,6 +102,11 @@ export function createChat(db,readJson){
       return send(200,{ok:true});
     }
     if(!admin&&reserved(clean(b.name).slice(0,16))&&!allowed(me)&&!get)return send(403,{error:'请重新输入网管昵称密码'});
+    if(b.action==='world'){
+      if(!get&&!authenticated&&(await muted())[me]?.until>Date.now())return send(403,{error:'禁言期间暂不能参加互动'});
+      if(!get&&JSON.stringify(b).length>6000)return fail('操作过长');
+      return world(db,owner,me,b,authenticated,get,send);
+    }
     if(admin){
       if(!get&&b.action==='setKeeper'){
         if(typeof b.digest!=='string'||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(b.digest))return fail('无效的昵称密码配置');

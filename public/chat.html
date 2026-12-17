@@ -30,7 +30,7 @@ header{display:grid;grid-template-columns:auto auto 1fr;position:relative;align-
 </style>
 <main>
 <header><a href="/" aria-label="首页">‹</a><h1>学霸聊天室</h1><button id="pin" hidden aria-label="查看群公告"></button><span id="status">连接中</span></header>
-<nav><select id="rooms" aria-label="会话"></select><button id="create">建群</button><button id="people">成员</button><button id="sound">提示音关</button><button id="manage" hidden>群管理</button></nav>
+<nav><select id="rooms" aria-label="会话"></select><button id="play25">🎮 小世界</button><button id="create">建群</button><button id="people">成员</button><button id="sound">提示音关</button><button id="manage" hidden>群管理</button></nav>
 <div id="log" role="log"></div><button id="jump" hidden>查看新消息 ↓</button>
 <small id="privacy" hidden style="padding:6px 14px;background:#fff4d8;color:#684717">私聊记录可由班级管理员在后台查看</small><div id="typing"></div><div id="note" role="status"></div>
 <footer><div class="tools"><input id="nick" maxlength="16" placeholder="你的昵称"><button id="emoji">😊 表情</button><button id="photo">图片</button><button id="mic">录音</button><button id="file">音频</button><button id="upload">文件</button><input id="document" type="file" hidden><button id="at">@</button></div>
@@ -75,7 +75,7 @@ function tag(user){mention=user.id;box.value+='@'+user.name+' ';preview();box.fo
 function person(user){
  openMenu(user.name+' · '+user.id.slice(-4));
  if(user.id!==me){
-  action('私聊',()=>privateRoom(user));action('@ 提醒',()=>tag(user));
+  window.classPlay?.person(user);action('私聊',()=>privateRoom(user));action('@ 提醒',()=>tag(user));
   if(admin)action('禁言 1 小时',async()=>{await api('admin/chat',{action:'mute',target:user.id,name:user.name,room:room.includes('.')?'main':room,enable:true});say('已禁言一小时')});
  }
 }
@@ -120,7 +120,7 @@ function preview(){
  else tip.textContent=room.includes('.')?'私聊记录管理员可查看 · 身份随浏览器保存':'全班可见 · 点消息回复或撤回，点头像私聊';
 }
 function messageMenu(m){
- openMenu(m.name);
+ openMenu(m.name);window.classPlay?.menu(m);
  action('引用回复',()=>{reply=m;preview();box.focus()});
  if(!m.mine)action('私聊',()=>privateRoom({id:m.author,name:m.name}));
  if(m.mine&&Date.now()-m.time<120000)action('撤回',async()=>{await api('chat',{room,id:m.id,action:'recall'});await refresh()});
@@ -164,6 +164,7 @@ function draw(follow){
   }
   bubble.append(document.createTextNode(m.text));
   meta.onclick=bubble.onclick=()=>messageMenu(m);
+  window.classPlay?.decorate(m,avatar,bubble,meta);
   section.append(meta,bubble);row.append(avatar,section);log.append(row);
  }
  if(follow)bottom();else{log.scrollTop=top;$('#jump').hidden=false}
@@ -320,7 +321,7 @@ $('form').onsubmit=async e=>{
  try{
   if(documentFile)say('正在发送文件…');
   const file=documentFile?await filePayload(documentFile):undefined;
-  await api('chat',{room,name:nick.value,text:box.value,media,file,reply:reply?.id,mention});
+  await api('chat',{room,name:nick.value,text:window.classPlay?.command(box.value)??box.value,media,file,reply:reply?.id,mention});
   say('');
   box.value='';reply=mention=null;media='';documentFile=null;preview();await refresh(true);
  }catch(e){say(e.message)}
@@ -334,4 +335,4 @@ async function start(){
  preview();connect();
 }
 start().catch(e=>say('连接失败，请刷新页面。'+e.message));
-</script></html>
+</script><script src="/world-link.js"></script></html>

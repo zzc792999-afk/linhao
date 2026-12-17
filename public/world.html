@@ -1,0 +1,28 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课间小世界 · 25计算机1</title><link rel="stylesheet" href="/world.css"></head><body>
+<header><a href="/">‹ 班级首页</a><strong>25计算机1　/　课间小世界</strong><a href="/chat.html">学霸聊天室 ↗</a></header>
+<main><div id="banner"></div><div class="hero"><div><small>25 · COMPUTER CLUB</small><h1>下课了，玩一局？</h1><div id="wallet">连接中…</div></div><div class="sun">🐣</div></div>
+<nav id="tabs"></nav>
+<section id="hall" data-tab="广场">
+<article><h2>我的名片</h2><div id="identity"></div><input id="nickname" maxlength="16" placeholder="昵称"><select id="pet"></select><input id="suffix" maxlength="15" placeholder="拍一拍后缀"><button data-op="join">保存名片</button><p>进度跟随当前浏览器。切换电脑或清除浏览器数据会换身份。</p></article>
+<article><h2>每日任务</h2><div id="daily"></div><button data-op="sign">签到 +20</button><button data-op="egg">开鸡蛋盲盒</button></article>
+<article><h2>全班动态</h2><div data-events></div><button data-op="boss">攻击鸡王</button></article>
+<article><h2>今日抽象新闻</h2><div id="feed"></div></article>
+</section>
+<section id="games" data-tab="对战">
+<article><h2>班级大逃杀</h2><p>让加入过小世界的角色参赛，看看谁能活到最后。</p><button data-op="arena">开始模拟</button><div id="arena"></div></article>
+<article><h2>班级拳王</h2><p>挑战同学的吉祥物。等级影响胜率，获胜 +4。</p><select id="rival"></select><button data-op="fight">发起对战</button><div id="ranks"></div></article>
+<article class="wide"><h2>教室大富翁</h2><p>经过起点 +6，空地 12 币，踩到同学的地盘支付 3 币。每天重置。</p><div id="board"></div><button data-op="move">掷骰子</button><button data-op="land">买下脚下的地块</button></article>
+<article class="wide"><h2>打字竞速</h2><p>首位加入后 6 秒开跑，1 分钟一局。输入下方整行代码。</p><button data-op="race">加入竞速</button><div id="race"></div><input id="typingCode" autocomplete="off" spellcheck="false" placeholder="开赛后在这里输入"><div id="progress"></div></article>
+</section>
+<section id="party" data-tab="派对">
+<article><h2>谁是卧底</h2><p>3–12 人，每人说一句线索。票数最高且唯一的人出局，平票算卧底逃脱。10 分钟可重新开局。</p><button data-op="spyJoin">加入房间</button><button data-op="spyStart">开始发词</button><div id="spy"></div><input id="clue" placeholder="不要直接说出你的词" maxlength="50"><button data-op="clue">发送线索</button><select id="suspect"></select><button data-op="spyVote">投票</button></article>
+<article><h2>你画我猜 · 实时场</h2><button data-op="paint">抢当画手</button><button data-op="clear">清空</button><div id="hint"></div><canvas width="500" height="300"></canvas><input id="guess" placeholder="输入答案"><button data-op="guess">抢答</button></article>
+</section>
+<section id="coop" data-tab="鸡窝">
+<article><h2>变异鸡窝</h2><div id="nest"></div><button data-op="egg">孵化并开盲盒</button><button data-op="riot">召集鸡群</button><p>三人集合触发鸡群暴动。每天可随机借一只好友的小鸡，次日归还，不扣对方库存。</p><select id="friend"></select><button data-op="steal">偷偷借鸡</button></article>
+<article><h2>鸡窝短剧 · 全班编剧</h2><div id="story"></div><a href="/#hen-show-heading">回看首页鸡窝短剧 →</a></article>
+</section>
+<section id="store" data-tab="商店"><article class="wide"><h2>学分币小卖部</h2><p>仅游戏积分，不能充值或兑换现金。购买后自动装备。</p><div id="goods"></div><button data-op="effect">释放全屏彩带</button></article></section>
+<section id="events" data-tab="活动"><article><h2>全班红包</h2><input id="amount" type="number" min="1" max="200" value="10" aria-label="学分币"><input id="count" type="number" value="3" min="1" max="20" aria-label="份数"><button data-op="gift">发送随机红包</button><p>先填总币数，再填份数。全班可领，1 小时后过期，剩余金额不退。</p><div data-events></div><button data-op="boss">攻击鸡王</button></article>
+<article id="ops" hidden><h2>管理员活动台</h2><div id="buttons"></div><input id="announcement" maxlength="100" placeholder="广播内容或投票问题"><button data-event="broadcast">广播 10 分钟</button><button data-event="poll">发起赞成 / 反对投票</button><p>新投票将替换上一轮。商人和双倍经验各持续 15 分钟。</p></article><article id="login"><h2>活动主持人</h2><a href="/admin">登录后台后再返回这里 →</a></article></section>
+</main><aside id="toast" role="status"></aside><script src="/world.js"></script></body></html>

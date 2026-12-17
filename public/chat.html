@@ -27,7 +27,7 @@ dialog button{margin:4px}dialog p{overflow-wrap:anywhere}#jump{align-self:center
 <nav><select id="rooms" aria-label="会话"></select><button id="create">建群</button><button id="people">成员</button><button id="sound">提示音关</button><button id="manage" hidden>禁言名单</button></nav>
 <div id="log" role="log"></div><button id="jump" hidden>查看新消息 ↓</button>
 <small id="privacy" hidden style="padding:6px 14px;background:#fff4d8;color:#684717">私聊记录可由班级管理员在后台查看</small><div id="typing"></div><div id="note" role="status"></div>
-<footer><div class="tools"><input id="nick" maxlength="16" placeholder="你的昵称"><button id="emoji">😊 表情</button><button id="photo">图片</button><button id="mic">录音</button><button id="file">音频</button><button id="at">@</button></div>
+<footer><div class="tools"><input id="nick" maxlength="16" placeholder="你的昵称"><button id="emoji">😊 表情</button><button id="photo">图片</button><button id="mic">录音</button><button id="file">音频</button><button id="upload">文件</button><input id="document" type="file" hidden><button id="at">@</button></div>
 <input type="file" id="choose" hidden><form><textarea rows="2" maxlength="500" placeholder="输入消息，回车发送"></textarea><button class="primary">发送</button></form>
 <small id="tip">点消息可回复或撤回，点头像可私聊</small></footer>
 </main><dialog><div id="menu"></div><button id="close">关闭</button></dialog>
@@ -35,6 +35,7 @@ dialog button{margin:4px}dialog p{overflow-wrap:anywhere}#jump{align-self:center
 const $=q=>document.querySelector(q), log=$('#log'),nick=$('#nick'),box=$('textarea'),rooms=$('#rooms'),menu=$('#menu'),dialog=$('dialog');
 const say=t=>$('#note').textContent=t;
 const make=(tag,text='')=>{const n=document.createElement(tag);n.textContent=text;return n};
+let documentFile=null;
 let me,stream,admin=false,users=[],room='main',messages=[],reply,mention,media='',busy=false,recording,clock,audio,typingTimer,lastType=0,revision=0;
 const unread=new Map(),titles=new Map(),drafts=new Map();
 nick.value=localStorage.studyNick||'';
@@ -86,8 +87,8 @@ $('#manage').onclick=async()=>{
  }catch(e){say(e.message)}
 };
 function preview(){
- const tip=$('#tip');tip.textContent=[reply?'回复 '+reply.name:'',mention?'已添加提醒':'',media?'附件待发送':''].filter(Boolean).join(' · ');
- if(tip.textContent){const clear=make('button','取消引用和附件');clear.onclick=()=>{reply=mention=null;media='';preview()};tip.append(clear)}
+ const tip=$('#tip');tip.textContent=[reply?'回复 '+reply.name:'',mention?'已添加提醒':'',documentFile?'待发送 · '+documentFile.name+' · '+sizeLabel(documentFile.size):media?'附件待发送':''].filter(Boolean).join(' · ');
+ if(tip.textContent){const clear=make('button','取消引用和附件');clear.onclick=()=>{reply=mention=null;media='';documentFile=null;preview()};tip.append(clear)}
  else tip.textContent=room.includes('.')?'私聊记录管理员可查看 · 身份随浏览器保存':'全班可见 · 点消息回复或撤回，点头像私聊';
 }
 function messageMenu(m){
@@ -117,6 +118,14 @@ function draw(follow){
   const meta=make('small',m.name+' · '+new Date(m.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+(m.mention===me?' · 提到了你':''));
   bubble.className='bubble';
   if(m.reply){const old=messages.find(x=>x.id===m.reply);bubble.append(make('blockquote',old?old.name+'：'+(old.text||'附件').slice(0,65):'原消息已移除'))}
+  if(m.file){
+   const link=make('a','📎 '+m.file.name+' · '+sizeLabel(m.file.size)+' ↓ 下载');
+   link.href='/api/chat?action=download&room='+encodeURIComponent(room)+'&id='+encodeURIComponent(m.id);
+   link.download=m.file.name;
+   link.style.cssText='display:block;color:#165340;font-weight:bold;padding:8px 0';
+   link.onclick=e=>e.stopPropagation();
+   bubble.append(link);
+  }
   if(m.media){
    const item=playing.get(String(m.id))||make(m.media.startsWith('data:image/')?'img':'audio');
    if(item.tagName==='AUDIO'){item.controls=true;item.onclick=e=>e.stopPropagation()}else item.onload=()=>{if(follow)bottom()};
@@ -141,10 +150,10 @@ async function refresh(force=false){
 function switchRoom(id){
  rooms.value=room;
  if(recording||busy){say('请先结束当前操作');return}
- drafts.set(room,{text:box.value,reply,mention,media});
+ drafts.set(room,{text:box.value,reply,mention,media,documentFile});
  room=id;rooms.value=id;$('#privacy').hidden=!id.includes('.');unread.delete(id);option(id,titles.get(id));
  const draft=drafts.get(room)||{};
- box.value=draft.text||'';reply=draft.reply;mention=draft.mention;media=draft.media||'';
+ box.value=draft.text||'';reply=draft.reply;mention=draft.mention;media=draft.media||'';documentFile=draft.documentFile||null;
  log.replaceChildren();messages=[];say('');$('#typing').textContent='';preview();refresh(true);
 }
 rooms.onchange=()=>switchRoom(rooms.value);
@@ -191,13 +200,29 @@ $('#emoji').onclick=()=>{
  openMenu('表情与贴纸');
  for(const emoji of ['😂','👍','🥹','😭','🐔','🐼','❤️','🤡','😎','🎉','🤝','👀'])action(emoji,()=>{box.setRangeText(emoji,box.selectionStart,box.selectionEnd,'end');box.focus()});
  for(const id of ['panda','chicken','rednose','penguin','pig']){
-  const img=make('img');img.width=64;img.src='/assets/mascots-v1/'+id+'.svg';img.onload=()=>{img.onclick=()=>{const canvas=make('canvas');canvas.width=224;canvas.height=200;canvas.getContext('2d').drawImage(img,0,0,224,200);media=canvas.toDataURL();dialog.close();preview()}};menu.append(img);
+  const img=make('img');img.width=64;img.src='/assets/mascots-v1/'+id+'.svg';img.onload=()=>{img.onclick=()=>{const canvas=make('canvas');canvas.width=224;canvas.height=200;canvas.getContext('2d').drawImage(img,0,0,224,200);documentFile=null;media=canvas.toDataURL();dialog.close();preview()}};menu.append(img);
  }
 };
+function sizeLabel(bytes){return bytes<1048576?Math.ceil(bytes/1024)+' KB':(bytes/1048576).toFixed(1)+' MB'}
+$('#upload').onclick=()=>$('#document').click();
+$('#document').onchange=e=>{
+ const file=e.target.files[0];e.target.value='';
+ if(!file||busy)return;
+ if(!file.size||file.size>5242880){say('请选择非空文件，最大 5 MB');return}
+ documentFile=file;media='';preview();say('');
+};
+function filePayload(file){
+ return new Promise((resolve,reject)=>{
+  const reader=new FileReader();
+  reader.onload=()=>resolve({name:file.name,data:reader.result.split(',')[1]});
+  reader.onerror=()=>reject(Error('文件读取失败，请重新选择'));
+  reader.readAsDataURL(file);
+ });
+}
 function attach(file){
  if(file.size>614400){say('附件请控制在 600 KB 内');return}
  const reader=new FileReader(),target=room;
- reader.onload=()=>{if(room===target){media=reader.result.replace(/;codecs=[^;]+;/,';');preview();say('')}};
+ reader.onload=()=>{if(room===target){documentFile=null;media=reader.result.replace(/;codecs=[^;]+;/,';');preview();say('')}};
  reader.readAsDataURL(file);
 }
 function pick(type){const input=$('#choose');input.value='';input.accept=type;input.click()}
@@ -229,11 +254,14 @@ box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefa
 $('form').onsubmit=async e=>{
  e.preventDefault();if(busy||recording)return;
  if(!nick.value.trim()){say('先填写昵称');nick.focus();return}
- if(!box.value.trim()&&!media)return;
+ if(!box.value.trim()&&!media&&!documentFile)return;
  busy=true;box.disabled=true;say('');
  try{
-  await api('chat',{room,name:nick.value,text:box.value,media,reply:reply?.id,mention});
-  box.value='';reply=mention=null;media='';preview();await refresh(true);
+  if(documentFile)say('正在发送文件…');
+  const file=documentFile?await filePayload(documentFile):undefined;
+  await api('chat',{room,name:nick.value,text:box.value,media,file,reply:reply?.id,mention});
+  say('');
+  box.value='';reply=mention=null;media='';documentFile=null;preview();await refresh(true);
  }catch(e){say(e.message)}
  finally{busy=false;box.disabled=false;box.focus()}
 };

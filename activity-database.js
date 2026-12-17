@@ -35,6 +35,11 @@ export function activityStore(query){
   ...memeStore(query),
   ...weeklyStore(query),
   setting,saveSetting,
+  async saveChatFile(id,data){
+    const result=await query("INSERT INTO class_settings(key,value) SELECT $1,$2 WHERE (SELECT COALESCE(SUM(length(value)),0) FROM class_settings WHERE key LIKE 'chatfile:%') + $3 <= 139810136 ON CONFLICT(key) DO NOTHING",['chatfile:'+id,data,data.length]);
+    return result.rowCount===1;
+  },
+  removeChatFile:id=>query('DELETE FROM class_settings WHERE key=$1',['chatfile:'+id]),
   chatInboxes:()=>rows("SELECT key,value FROM class_settings WHERE substr(key,1,12)='study_inbox_'"),
   async compareSetting(key,previous,value){
    const result=previous===null

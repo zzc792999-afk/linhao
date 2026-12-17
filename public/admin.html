@@ -41,6 +41,12 @@
         for(const m of records){
           const row=document.createElement('p');
           row.textContent=new Date(m.time).toLocaleString('zh-CN')+' · '+m.name+' ('+m.author.slice(-4)+')  '+m.text;
+          if(m.file){
+            const link=document.createElement('a');
+            link.href='/api/admin/chat?action=download&room='+encodeURIComponent(list.value)+'&id='+encodeURIComponent(m.id);
+            link.textContent='下载 '+m.file.name;
+            row.append(link);
+          }
           if(m.media){
             const attachment=document.createElement(m.media.startsWith('data:image/')?'img':'audio');
             attachment.controls=true;attachment.style.cssText='display:block;max-width:100%;max-height:220px';

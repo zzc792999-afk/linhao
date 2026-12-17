@@ -39,10 +39,21 @@ export function createChat(db,readJson){
     const admin=url.pathname==='/api/admin/chat';
     const get=req.method==='GET';
     if(!get&&req.method!=='POST')return send(405,{error:'请求方式错误'});
-    const b=get?Object.fromEntries(url.searchParams):await readJson(req,900000);
+    const b=get?Object.fromEntries(url.searchParams):await readJson(req,7000000);
     if(!b)return send(400,{error:'缺少参数'});
     const fail=error=>send(400,{error});
+    async function download(id,roomId){
+      const messages=JSON.parse(await db.setting(roomKey(roomId),'[]'));
+      const file=messages.find(m=>m.id===id)?.file;
+      if(!file)return send(404,{error:'文件已移除'});
+      const data=await db.setting('chatfile:'+id,'');
+      if(!data)return send(404,{error:'文件已失效'});
+      const encoded=encodeURIComponent(file.name).replace(/'/g,'%27');
+      res.writeHead(200,{'Content-Type':'application/octet-stream','Content-Disposition':"attachment; filename*=UTF-8''"+encoded,'Cache-Control':'private, no-store'});
+      res.end(Buffer.from(data,'base64'));
+    }
     if(admin){
+      if(get&&b.action==='download'&&/^[a-f0-9]{24}\.[a-f0-9]{24}$/.test(b.room||''))return download(b.id,b.room);
       if(get&&b.action==='conversations'){
         const pairs=new Map();
         for(const row of await db.chatInboxes()){
@@ -108,6 +119,7 @@ export function createChat(db,readJson){
     if(!dm&&!(await rooms()).some(r=>r.id===room))return send(403,{error:'无法进入此会话'});
     if(admin&&dm)return send(403,{error:'仅可管理群消息'});
     const key=roomKey(room);
+    if(get&&b.action==='download')return download(b.id,room);
     if(get){
       const messages=JSON.parse(await db.setting(key,'[]'));
       const list=await muted();
@@ -132,6 +144,7 @@ export function createChat(db,readJson){
       }
       const raw=await db.setting(key,null);
       const messages=JSON.parse(raw||'[]');
+      const previousFiles=messages.filter(m=>m.file).map(m=>m.id);
       let message;
       if(b.action==='recall'||admin){
         const index=messages.findIndex(m=>m.id===b.id);
@@ -141,9 +154,18 @@ export function createChat(db,readJson){
         messages.splice(index,1);
       }else{
         const media=clean(b.media);
-        if(!name||name.length>16||text.length>500||(!text&&!media))return fail('请填写昵称和消息，消息最多 500 字');
+        let file;
+        if(b.file){
+          const filename=clean(b.file.name),data=b.file.data;
+          if(media||!filename||filename.length>160||/[\\/:*?"<>|\x00-\x1f\u202e]/.test(filename)||!(/\.(docx?|xlsx?|pptx?|pdf|txt|csv|zip|rar|7z|py|java|cpp|c|js|html|css|json|md|png|jpe?g|webp|gif|mp3|mp4)$/i.test(filename)))return fail('请选择常用文档、压缩包、图片、音视频或代码文件');
+          if(typeof data!=='string'||!data.length||data.length%4||/[^A-Za-z0-9+/=]/.test(data))return fail('文件内容无效');
+          const bytes=Buffer.from(data,'base64');
+          if(!bytes.length||bytes.length>5242880||bytes.toString('base64')!==data)return fail('文件不能为空，最大 5 MB');
+          file={name:filename,size:bytes.length};
+        }
+        if(!name||name.length>16||text.length>500||(!text&&!media&&!file))return fail('请填写昵称和消息，消息最多 500 字');
         if(media&&(media.length>820000||!/^data:(image\/(jpeg|png|webp|gif)|audio\/(webm|ogg|mpeg|wav|mp4|x-wav));base64,[a-z0-9+/]+=*$/i.test(media)))return fail('文件格式不支持或超过 600 KB');
-        message={id:randomUUID(),author:me,name,text,time:Date.now(),media,
+        message={id:randomUUID(),author:me,name,text,time:Date.now(),media,file,
           reply:messages.find(m=>m.id===b.reply)?.id,mention:validId(b.mention)?b.mention:null};
         if(dm){
           for(const id of members){
@@ -163,7 +185,14 @@ export function createChat(db,readJson){
           if(bytes>4000000||messages.length-i>200){messages.splice(0,i+1);break}
         }
       }
-      if(!await db.compareSetting(key,raw,JSON.stringify(messages)))return send(409,{error:'消息已更新，请重试'});
+      if(message?.file&&!await db.saveChatFile(message.id,b.file.data))return fail('聊天文件空间已满，请先清理旧文件');
+      if(!await db.compareSetting(key,raw,JSON.stringify(messages))){
+        if(message?.file)await db.removeChatFile(message.id);
+        return send(409,{error:'消息已更新，请重试'});
+      }
+      for(const id of previousFiles){
+        if(!messages.some(m=>m.id===id))await db.removeChatFile(id).catch(()=>console.error('附件清理失败'));
+      }
       event('change',{room,author:me,name:message?.name,mention:message?.mention},audience);
       send(200,{ok:true});
     });

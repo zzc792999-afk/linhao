@@ -92,7 +92,7 @@ export function createChat(db,readJson){
       attempts.set(key,entry);
       if(++entry.count>8)return send(429,{error:'尝试过多，请稍候再试'});
       if(typeof b.password!=='string'||b.password.length>128)return fail('请输入密码');
-      const encoded=process.env.CHAT_KEEPER_HASH||'';
+      const encoded=await db.setting('study_keeper_hash',process.env.CHAT_KEEPER_HASH||'');
       if(!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(encoded))return send(503,{error:'网管昵称尚未配置'});
       const [salt,digest]=encoded.split(':');
       const result=await derive(b.password,salt,32);
@@ -102,6 +102,13 @@ export function createChat(db,readJson){
     }
     if(!admin&&reserved(clean(b.name).slice(0,16))&&!allowed(me)&&!get)return send(403,{error:'请重新输入网管昵称密码'});
     if(admin){
+      if(!get&&b.action==='setKeeper'){
+        if(typeof b.digest!=='string'||!/^[a-f0-9]{32}:[a-f0-9]{64}$/.test(b.digest))return fail('无效的昵称密码配置');
+        await db.saveSetting('study_keeper_hash',b.digest);
+        grants.clear();
+        presence();
+        return send(200,{ok:true});
+      }
       if(get&&b.action==='online'){
         const online=Array.from(clients,([socket,user])=>({...display(user),ip:addresses.get(socket)}));
         return send(200,{online:[...new Map(online.map(u=>[u.id+':'+u.ip,u])).values()]});

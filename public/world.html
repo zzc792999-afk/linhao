@@ -1,6 +1,6 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>课间小世界 · 25计算机1</title><link rel="stylesheet" href="/world.css?v=entry25"></head><body>
 <header><a href="/">‹ 班级首页</a><strong>25计算机1　/　课间小世界</strong><a href="/chat.html">学霸聊天室 ↗</a></header>
-<form id="entry" autocomplete="off">
+<form id="entry" hidden autocomplete="off">
 <small>25 计算机 1 · 课间小世界</small>
 <h1>领一张入场名片</h1>
 <img id="portrait" src="/assets/mascots-v1/panda.svg" alt="我的吉祥物">
@@ -8,7 +8,7 @@
 <label>吉祥物<select id="pet" required></select></label>
 <label>拍一拍后缀<input id="suffix" maxlength="15" placeholder="的键盘（选填）"></label>
 <button id="enter" disabled>正在连接…</button>
-</form><main hidden>
+</form><main hidden><button id="editCard" style="float:right;background:transparent;color:inherit;padding:3px 8px">修改名片</button><div style="clear:both"></div>
 <div id="banner"></div><div class="hero"><div><small>25 · COMPUTER CLUB</small><h1>操场抓鸡赛</h1><div id="wallet">连接中…</div><button id="playHunt">练习抓鸡 · 15 秒</button><div id="huntTop"></div></div><div id="park">
 <svg viewBox="0 0 680 265" preserveAspectRatio="xMidYMax slice" width="100%" height="100%" aria-hidden="true">
 <rect width="680" height="265" fill="#b7e7f3"/><circle cx="460" cy="65" r="35" fill="#ffed9d"/>
@@ -45,4 +45,4 @@
 <section id="store" data-tab="商店"><article class="wide"><h2>学分币小卖部</h2><p>仅游戏积分，不能充值或兑换现金。购买后自动装备。</p><div id="goods"></div><button data-op="effect">释放全屏彩带</button></article></section>
 <section id="events" data-tab="活动"><article><h2>全班红包</h2><input id="amount" type="number" min="1" max="200" value="10" aria-label="学分币"><input id="count" type="number" value="3" min="1" max="20" aria-label="份数"><button data-op="gift">发送随机红包</button><p>先填总币数，再填份数。全班可领，1 小时后过期，剩余金额不退。</p><div data-events></div><button data-op="boss">攻击鸡王</button></article>
 <article id="ops" hidden><h2>管理员活动台</h2><div id="buttons"></div><input id="announcement" maxlength="100" placeholder="广播内容或投票问题"><button data-event="broadcast">广播 10 分钟</button><button data-event="poll">发起赞成 / 反对投票</button><p>新投票将替换上一轮。商人和双倍经验各持续 15 分钟。</p></article><article id="login"><h2>活动主持人</h2><a href="/admin">登录后台后再返回这里 →</a></article></section>
-</main><aside id="toast" role="status"></aside><script src="/world.js?v=entry25"></script></body></html>
+</main><aside id="toast" role="status"></aside><script src="/world.js?v=once25"></script></body></html>

@@ -36,6 +36,12 @@ function preview(){
  $('#portrait').src='/assets/mascots-v1/'+(id==='liubang'?'liubang-1':id)+'.svg'
 }
 $('#pet').onchange=preview;
+$('#editCard').onclick=()=>{
+ if(play){toast('请先完成这局抓鸡');return}
+ $('#entry h1').textContent='修改名片';$('#enter').textContent='保存并返回';
+ $('#nickname').value=w.me.name;$('#suffix').value=w.me.suffix;$('#pet').value=w.me.pet;preview();
+ $('main').hidden=true;gate.hidden=false;$('#nickname').focus()
+};
 gate.onsubmit=async e=>{
  e.preventDefault();
  const name=val('nickname').trim();
@@ -104,6 +110,8 @@ function render(){
  if(!initialized){
   options('pet',w.pets.map(x=>[x.id,x.icon+' '+x.name]));$('#pet').value=p.pet;
   $('#nickname').value=p.card?p.name:'';$('#enter').disabled=false;$('#enter').textContent='进入小世界';preview();$('#suffix').value=p.suffix;
+  gate.hidden=!!p.card;
+  $('main').hidden=!p.card;
   initialized=true
  }
  put('wallet',esc(p.name)+'　·　Lv.'+(1+Math.floor(p.xp/40))+'　·　'+p.coins+' 学分币　·　'+p.xp+' XP');

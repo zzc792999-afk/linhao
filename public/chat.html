@@ -95,7 +95,25 @@ $('#extra18').onclick=()=>{
   for(const m of found)menu.append(make('p',m.name+' · '+(m.text||'附件')))
  });
  action('聊天背景',()=>{openMenu('选择颜色');for(const [title,color] of Object.entries({薄荷:'#e4f4e8',杏仁:'#fff4df',晴空:'#dceefb',默认:''}))action(title,()=>{log.style.backgroundColor=localStorage.chatTint=color})});
- action('消息头像',()=>{openMenu('新消息头像');for(const face of ['🐼','🐥','🐧','🐸','🦊','🐱','默认'])action(face,()=>{localStorage.face18=face==='默认'?'':face})})
+ action('消息头像',()=>{openMenu('新消息头像');action('上传图片头像',()=>{
+ openMenu('选择图片 · 自动居中裁剪');
+ const input=make('input'),c=make('canvas');input.type='file';input.accept='image/jpeg,image/png,image/webp';c.width=c.height=80;c.style.cssText='border-radius:20%;margin:8px';c.hidden=true;
+ menu.append(input,c);
+ let data='';
+ input.onchange=()=>{
+ const f=input.files[0];data='';c.hidden=true;if(!f)return;
+ if(f.size>10485760)return say('请选择 10 MB 以内的图片');
+ const img=new Image(),url=URL.createObjectURL(f);
+ img.onerror=()=>{URL.revokeObjectURL(url);say('图片无法读取，请换一张')};
+ img.onload=()=>{
+ URL.revokeObjectURL(url);if(input.files[0]!==f)return;
+ const s=Math.min(img.width,img.height),ctx=c.getContext('2d');ctx.fillStyle='#fff';ctx.fillRect(0,0,80,80);ctx.drawImage(img,(img.width-s)/2,(img.height-s)/2,s,s,0,0,80,80);
+ data=c.toDataURL('image/jpeg',0.76);c.hidden=false
+ };img.src=url
+ };
+ action('保存头像',()=>{if(!data||data.length>12000)return say('请先选择可预览的图片');localStorage.face18=data;say('头像已保存，下一条消息生效')})
+});
+for(const face of ['🐼','🐥','🐧','🐸','🦊','🐱','默认'])action(face,()=>{localStorage.face18=face==='默认'?'':face})})
 };
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
 
@@ -196,7 +214,7 @@ function draw(follow){
    continue;
   }
   const row=make('article'),section=make('section'),bubble=make('div'),avatar=make('button',Array.from(m.name)[0]);
-  avatar.className='avatar';if(m.face)avatar.textContent=m.face;
+  avatar.className='avatar';if(m.face?.startsWith('data:image/jpeg;base64,')){const pic=new Image();pic.src=m.face;pic.style.cssText='width:100%;height:100%;border-radius:inherit;display:block';avatar.textContent='';avatar.append(pic)}else if(m.face)avatar.textContent=m.face;
   let tap;avatar.onclick=()=>{clearTimeout(tap);tap=setTimeout(()=>person({id:m.author,name:m.name}),320)};
   avatar.ondblclick=()=>{clearTimeout(tap);api('chat',{room,name:nick.value,text:'拍了拍 '+m.name,mention:m.author}).then(()=>refresh(true)).catch(e=>say(e.message))};
   if(m.mine)row.className='mine';

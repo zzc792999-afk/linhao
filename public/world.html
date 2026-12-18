@@ -38,6 +38,13 @@
 <article><h2>谁是卧底</h2><p>3–12 人，90 秒内每人说一句线索。票数最高且唯一的人出局，平票算卧底逃脱。10 分钟可重新开局。</p><button data-op="spyJoin">加入房间</button><button data-op="spyStart">开始发词</button><div id="spy"></div><input id="clue" placeholder="不要直接说出你的词" maxlength="50"><button data-op="clue">发送线索</button><select id="suspect"></select><button data-op="spyVote">投票</button></article>
 <article><h2>你画我猜 · 实时场</h2><div id="topicRow"><input id="topic" maxlength="20" placeholder="自定义谜底，留空随机" autocomplete="off"><button id="paintBtn" data-op="paint">出题开画</button></div><button data-op="clear" id="erase" hidden>清空画板</button><div id="hint"></div><div id="tools18" hidden><input id="ink18" type="color" value="#144939" aria-label="画笔颜色"><select id="size18"><option>2</option><option selected>4</option><option>8</option><option>14</option><option>24</option></select><label><input id="rub18" style="width:auto;height:auto" type="checkbox">橡皮</label><button id="undoPen">撤销</button></div><canvas width="500" height="300"></canvas><div id="answerRow" hidden><input id="guess" maxlength="40" placeholder="猜猜画的是什么" autocomplete="off"><button id="guessBtn" data-op="guess">抢答</button></div></article>
 </section>
+<section id="field" data-tab="操场"><article class="wide" style="grid-column:1/-1">
+<div id="modes"><button data-mode="tug">键盘拔河</button><button data-mode="chase">抓鸡大逃杀</button></div>
+<h2 id="match18">正在连接操场…</h2><p id="rules18"></p>
+<div style="position:relative;max-width:880px;margin:auto"><canvas id="yard" width="800" height="420" style="width:100%;display:block;background:#bee5aa;border:0;touch-action:none"></canvas></div>
+<div id="controls18" style="text-align:center"><button id="signup18">报名</button><button id="startField">开始比赛</button><button id="leave18">退出报名</button><button id="pull18" style="background:#ab3931;touch-action:manipulation;user-select:none;padding:13px 34px">发力！空格键</button></div>
+<div id="roster18"></div></article></section>
+
 <section id="coop" data-tab="鸡窝">
 <article><h2>变异鸡窝</h2><div id="nest"></div><button data-op="egg">孵化并开盲盒</button><button data-op="riot">召集鸡群</button><p>三人集合触发鸡群暴动。每天可随机借一只好友的小鸡，次日归还，不扣对方库存。</p><select id="friend"></select><button data-op="steal">偷偷借鸡</button></article>
 
@@ -45,4 +52,4 @@
 <section id="store" data-tab="商店"><article class="wide"><h2>学分币小卖部</h2><p>仅游戏积分，不能充值或兑换现金。购买后自动装备。</p><div id="goods"></div><button data-op="effect">释放全屏彩带</button></article></section>
 <section id="events" data-tab="活动"><article><h2>全班红包</h2><input id="amount" type="number" min="1" max="200" value="10" aria-label="学分币"><input id="count" type="number" value="3" min="1" max="20" aria-label="份数"><button data-op="gift">发送随机红包</button><p>先填总币数，再填份数。全班可领，1 小时后过期，剩余金额不退。</p><div data-events></div><button data-op="boss">攻击鸡王</button></article>
 <article id="ops" hidden><h2>管理员活动台</h2><div id="buttons"></div><input id="announcement" maxlength="100" placeholder="广播内容或投票问题"><button data-event="broadcast">广播 10 分钟</button><button data-event="poll">发起赞成 / 反对投票</button><p>新投票将替换上一轮。商人和双倍经验各持续 15 分钟。</p></article><article id="login"><h2>活动主持人</h2><a href="/admin">登录后台后再返回这里 →</a></article></section>
-</main><aside id="toast" role="status"></aside><script src="/world.js?v=plus18"></script></body></html>
+</main><aside id="toast" role="status"></aside><script src="/world.js?v=field18"></script></body></html>

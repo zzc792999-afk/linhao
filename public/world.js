@@ -282,5 +282,85 @@ document.onclick=e=>{
  const params={paint:{text:val('topic').trim()},join:{name:val('nickname'),pet:val('pet'),text:val('suffix')},gift:{amount:+val('amount'),count:+val('count')},clue:{text:val('clue')},guess:{text:val('guess'),key:w.rooms.paint?.ends},fight:{target:val('rival')},steal:{target:val('friend')},spyVote:{target:val('suspect')}};
  sync(op,params[op]||{i:+b.dataset.i,key:op==='vote'?+b.dataset.key:b.dataset.key})
 };
+;
+{
+const yard=$('#yard'),pen=yard.getContext('2d'),bird=new Image(),fox=new Image();
+bird.src='/assets/mascots-v1/chicken.svg';fox.src='/assets/mascots-v1/dog.svg';
+let mode='tug',g=null,inflight=false,last=0,taps=0,aim=null,offset=0;
+const visible=()=>w&&gate.hidden&&!$('#field').hidden&&!document.hidden;
+const mine=()=>g?.players.find(p=>p.id===w.me.id);
+const now=()=>Date.now()+offset;
+const active=()=>visible()&&g?.start&&!g.result&&now()>=g.start&&now()<g.end&&mine()&&!mine().out;
+function draw(){
+ if(!visible()||!g)return;
+ const tug=mode==='tug',a=g.players,self=mine(),wait=Math.ceil((g.start-now())/1000);
+ function label(s,x,y,size=18,color='#173d35'){
+  pen.textAlign='center';pen.font='bold '+size+'px Microsoft YaHei,sans-serif';pen.fillStyle=color;pen.fillText(s,x,y)
+ }
+ function disk(x,y,r,color){pen.beginPath();pen.arc(x,y,r,0,Math.PI*2);pen.fillStyle=color;pen.fill()}
+ function icon(img,x,y){if(img.naturalWidth)pen.drawImage(img,x-26,y-26,52,52)}
+ pen.fillStyle='#abda91';pen.fillRect(0,0,800,420);
+ for(let j=0;j<8;j++){pen.fillStyle='#bce59f';pen.fillRect(j*100,0,50,420)}
+ pen.strokeStyle='#ffffffad';pen.lineWidth=4;pen.strokeRect(14,14,772,392);pen.strokeRect(400,14,0,392);
+ const role=!self?'旁观':tug?(a.indexOf(self)%2?'蓝队':'红队'):!g.start?'已报名':self.out?'已被抓 · 旁观':self===a[0]?'你是抓手':'你是小鸡';
+ $('#match18').textContent=(g.result||(!g.start?'等待报名 · '+a.length+'/24':wait>0?'倒计时 '+wait:Math.max(0,Math.ceil((g.end-now())/1000))+' 秒'))+'　'+role;
+ $('#signup18').hidden=!!(g.start||self)&&!g.result;
+ $('#startField').hidden=!self||!!g.start||a.length<2;
+ $('#leave18').hidden=!self||!!g.start;
+ $('#pull18').hidden=!tug||!active();
+ if(tug){
+  const dx=-(g.diff||0)*4;
+  pen.fillStyle='#965126';pen.fillRect(32,205,736,13);
+  for(const side of [-1,1]){
+   const color=side<0?'#ba3634':'#225eac';
+   pen.fillStyle=color;pen.fillRect(397+side*120,136,6,143);
+   const team=a.filter((p,i)=>i%2===(side+1)/2);
+   label((side<0?'红队 ':'蓝队 ')+(team.reduce((n,p)=>n+p.score,0)/(team.length||1)).toFixed(1),400+side*221,87,31,color);
+   for(let i=0;i<3;i++){const x=400+side*(135+i*68)+dx*.7;disk(x,191,31,color);icon(side<0?bird:fox,x,189)}
+  }
+  pen.fillStyle='#ffcc38';pen.fillRect(390+dx,178,20,68);
+  label(self?'我的发力 '+self.score+' 次':'空格键 / 点击发力',400,346,25)
+ }else if(g.start){
+  for(const [i,p] of a.entries()){
+   if(p.out)continue;
+   const x=p.x,y=p.y;
+   if(p===self){disk(p.tx,p.ty,7,'#fff');disk(x,y,30,'#ffeb74')}
+   if(!i)disk(x,y,25,'#ed7462');
+   icon(i?bird:fox,x,y);label((p===self?'我 · ':'')+p.name.slice(0,6),Math.max(60,Math.min(740,x)),y>50?y-29:y+43,16)
+  }
+ }else{icon(fox,300,182);icon(bird,500,182);label('一人抓，其余人逃',400,270,26)}
+ if(g.result||wait>0){pen.fillStyle='#123b34e8';pen.fillRect(155,162,490,92);label(g.result||String(wait),400,220,31,'white')}
+}
+async function ask(cmd){
+ if(!visible())return;if(inflight){const old=mode;if(cmd&&cmd!=='move')setTimeout(()=>{if(old===mode)ask(cmd)},80);return}
+ const m=mode,url=admin?'/api/admin/chat?mode=member':'/api/chat';
+ inflight=true;
+ const body={action:'world',op:'field',mode,cmd,n:taps,key:g?.key,...aim};
+ if(cmd==='move'){last=Date.now();aim=null;taps=0}
+ try{
+ const res=await fetch(url+(cmd?'':(admin?'&':'?')+'action=world&op=field&mode='+mode),cmd?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'});
+ const data=await res.json();if(m!==mode)return;
+ if(!res.ok){if(cmd)toast(data.error);if(res.status===403){g=null;$('#match18').textContent=data.error;pen.clearRect(0,0,800,420);$('#controls18').hidden=true}return}
+ $('#controls18').hidden=false;g=data;offset=g.now-Date.now();
+ $('#roster18').textContent=g.players.map((p,i)=>(mode==='tug'?(i%2?'🔵 ':'🔴 '):g.start?(i?p.out?'出局 · ':'小鸡 · ':'抓手 · '):'')+p.name+(mode==='tug'?' '+p.score:'')).join('　')||'还没有人报名';
+ draw()
+ }catch{if(m===mode)$('#match18').textContent='连接中断，自动重试…'}finally{inflight=false}
+}
+function choose(m){
+ mode=m;g=null;taps=0;aim=null;pen.clearRect(0,0,800,420);
+ $('#controls18').hidden=true;$('#roster18').textContent='';
+ $('#rules18').textContent=m==='tug'?'按报名顺序红蓝交替分队。连续敲空格或点发力，按人均次数计分。领先 30 次或 20 秒结束时领先即胜。':'随机一人当抓手（小狗），其余当小鸡。点击目的地移动，黄色圈是自己。35 秒内抓完所有鸡，抓手获胜；否则小鸡获胜。';
+ for(const b of all('[data-mode]'))b.style.background=b.dataset.mode===m?'#105c4c':'#677c76';
+ ask()
+}
+for(const b of all('[data-mode]'))b.onclick=()=>choose(b.dataset.mode);
+$('#signup18').onclick=()=>ask('join');$('#startField').onclick=()=>ask('start');$('#leave18').onclick=()=>ask('leave');
+$('#pull18').onclick=()=>{if(active())taps++};
+window.addEventListener('keydown',e=>{if(active()&&mode==='tug'&&e.code==='Space'&&!/INPUT|TEXTAREA|SELECT/.test(e.target.tagName)){e.preventDefault();if(!e.repeat)taps++}});
+yard.onpointerdown=e=>{if(mode!=='chase'||!active())return;const r=yard.getBoundingClientRect();aim={x:(e.clientX-r.left)*800/r.width,y:(e.clientY-r.top)*420/r.height};if(Date.now()-last>680)ask('move')};
+choose('tug');
+setInterval(()=>{if(!visible())return;ask(active()&&(aim||taps)&&Date.now()-last>=650?'move':null)},350);
+}
+
 fetch('/api/admin/session',{cache:'no-store'}).then(x=>x.json()).then(x=>{admin=x.authenticated;$('#ops').hidden=!admin;$('#login').hidden=admin}).catch(()=>{}).finally(()=>{sync();setInterval(()=>sync(),document.body.classList.contains('lite18')?3500:1800)});
 })();

@@ -18,7 +18,7 @@
   try{const s=await request('/chat?mode=member','POST',{action:'world',op:'event',kind,...params});update18(s);say18(s.msg)}catch(e){say18(e.message)}
  }
  function add18(id,label,fn){const b=document.createElement('button');b.textContent=b.title=label;b.type='button';b.className='club-quiet';b.onclick=fn;$(id).append(b);return b}
- for(const [k,label] of Object.entries({all:'课堂模式：小世界',chess:'五子棋',hunt:'抓鸡',paint:'绘画',spy:'卧底',fight:'对战',board:'大富翁',race:'打字',coop:'鸡窝',quiz:'抢答'})){
+ for(const [k,label] of Object.entries({all:'课堂模式：小世界',tug:'键盘拔河',chase:'抓鸡大逃杀',chess:'五子棋',hunt:'抓鸡',paint:'绘画',spy:'卧底',fight:'对战',board:'大富翁',race:'打字',coop:'鸡窝',quiz:'抢答'})){
   buttons18[k]=add18('#locks18',label,()=>event18('lockGame',{game:k,enabled:!buttons18[k].textContent.includes('已暂停')}))
  }
  for(const [kind,label] of Object.entries({chat:'主群消息',rank:'抓鸡榜',games:'小世界房间'}))for(const op of ['clear','undo']){

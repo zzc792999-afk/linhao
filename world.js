@@ -32,6 +32,66 @@ function state(w,id,t,full){
  if(!full)return {...common,reactions:w.reactions};
  return {...common,rooms,hand,hint,pets,goods,land,owned:w.land,log:w.log,day:w.day,riot:w.riot,boss:w.boss,locks:w.locks,quiz:w.quiz,hunt:w.hunt,practice:w.practice||{}};
 }
+const playgrounds=new WeakMap();
+function field(db,w,id,b,get,send,t){
+ const type=b.mode;
+ if(!['tug','chase'].includes(type))return send(400,{error:'请选择比赛'});
+ let all=playgrounds.get(db);
+ if(!all){all={};playgrounds.set(db,all)}
+ if(w.locks?.all||w.locks?.[type]){delete all[type];return send(403,{error:'管理员已暂停这场活动'})}
+ const tug=type==='tug',reset=()=>all[type]={key:t,players:[],start:0,end:0,result:''};
+ let g=all[type]||reset(),a=g.players;
+ if(!g.start)a=g.players=a.filter(p=>t-p.seen<20000);
+ let me=a.find(p=>p.id===id);
+ if(me)me.seen=t;
+ if(g.start&&!g.result&&t>=g.start){
+  if(!tug){
+   const hunter=a[0];
+   while(g.at+50<=Math.min(t,g.end)){
+    g.at+=50;
+    for(const p of a){
+     if(p.out)continue;
+     const dx=p.tx-p.x,dy=p.ty-p.y,d=Math.hypot(dx,dy),f=Math.min(1,(p===hunter?10:7.5)/(d||1));
+     p.x+=dx*f;p.y+=dy*f;
+     if(p!==hunter&&Math.hypot(p.x-hunter.x,p.y-hunter.y)<38)p.out=true
+    }
+   }
+   if(a.slice(1).every(p=>p.out))g.result='抓手获胜 · 全部抓到！';
+   else if(t>=g.end)g.result='小鸡获胜 · '+a.slice(1).filter(p=>!p.out).length+' 只逃脱'
+  }else if(t>=g.end)g.result=g.diff===0?'平局':g.diff>0?'红队获胜':'蓝队获胜'
+ }
+ if(!get){
+  if(!w.people[id]?.card)return send(400,{error:'请先填写名片'});
+  if(b.cmd==='join'){
+   if(g.result){g=reset();a=g.players;me=null}
+   if(g.start||a.length>=24)return send(400,{error:'已开赛或已满，请旁观'});
+   if(!me)a.push({id,name:w.people[id].name,seen:t,score:0})
+  }else if(!me||g.result)return send(400,{error:'请先报名新一局'});
+  else if(!g.start&&b.cmd==='leave')a.splice(a.indexOf(me),1);
+  else if(!g.start&&b.cmd==='start'&&a.length>=2){
+   g.start=g.at=t+3500;g.end=g.start+(tug?20000:35000);g.diff=0;
+   if(!tug){const j=roll(a.length);[a[0],a[j]]=[a[j],a[0]]}
+   a.forEach((p,i)=>{
+    const angle=2*Math.PI*i/(a.length-1);
+    p.x=p.tx=400+(i?310*Math.cos(angle):0);p.y=p.ty=210+(i?155*Math.sin(angle):0);
+    p.last=g.start-700
+   })
+  }else if(b.cmd==='move'&&g.start&&t>=g.start&&b.key===g.key&&!me.out){
+   if(t-me.last<450)return send(429,{error:'稍等一下'});
+   if(tug){
+    me.score+=Math.min(9,Math.floor((t-me.last)/70),Number.isInteger(b.n)?Math.max(b.n,0):0);
+    const avg=k=>a.filter((_,i)=>i%2===k).reduce((s,p)=>s+p.score,0)/(k?Math.floor(a.length/2):Math.ceil(a.length/2));
+    g.diff=Math.round((avg(0)-avg(1))*100)/100;
+    if(Math.abs(g.diff)>=30)g.result=g.diff>0?'红队获胜':'蓝队获胜'
+   }else if(Number.isFinite(b.x)&&Number.isFinite(b.y)){
+    me.tx=Math.max(25,Math.min(775,b.x));me.ty=Math.max(32,Math.min(388,b.y))
+   }
+   me.last=t
+  }else return send(400,{error:'请等待至少两人报名或检查比赛状态'})
+ }
+ return send(200,{...g,now:t})
+}
+
 export async function world(db,owner,id,b,admin,get,send){
  const op=b.op;
  const t=Date.now(),d=day(t);if(!get&&typeof op!=='string')return send(400,{error:'无效操作'});
@@ -40,7 +100,7 @@ export async function world(db,owner,id,b,admin,get,send){
   const hit=cache.get(db);
   const raw=get&&hit&&hit.expires>t?hit.raw:await db.setting(storeKey,null),w=raw?JSON.parse(raw):initial();
   if(get&&(!hit||hit.expires<=t))cache.set(db,{raw,expires:t+900});
-  nextDay(w,d);
+  nextDay(w,d);if(op==='field')return field(db,w,id,b,get,send,t);
   if(get)return send(200,state(w,id,t,b.view!=='chat'));
   const p=w.people[id]||(w.people[id]=fresh(id));
   const r=w.rooms,secret=r.secret||(r.secret={}),other=Object.prototype.hasOwnProperty.call(w.people,b.target)?w.people[b.target]:null;
@@ -138,7 +198,7 @@ export async function world(db,owner,id,b,admin,get,send){
             case 'quiz':{
        const q=text(b.question,80),a=text(b.answer,50);requireIt(q&&a,'请填写题目和答案');
        w.quiz={key:t,q,until:t+60000};secret.answer=a.toLowerCase();break}
-      case 'lockGame':requireIt(['all','chess','paint','spy','race','fight','hunt','board','coop','quiz'].includes(b.game));(w.locks||={})[b.game]=!!b.enabled;break;
+      case 'lockGame':requireIt(['all','tug','chase','chess','paint','spy','race','fight','hunt','board','coop','quiz'].includes(b.game));if(b.enabled){if(b.game==='all')playgrounds.delete(db);else if(playgrounds.has(db))delete playgrounds.get(db)[b.game]}(w.locks||={})[b.game]=!!b.enabled;break;
       case 'resetRanks':w.practice={};delete w.hunt;for(const u of Object.values(w.people))u.wins=0;break;
       case 'resetRooms':w.rooms={};w.land={};delete w.quiz;delete w.boss;for(const u of Object.values(w.people))u.pos=0;break;
       case 'hunt':

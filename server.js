@@ -49,6 +49,11 @@ export async function createApp(dataDir = process.env.DATA_DIR || path.join(root
         return res.end(req.method==='HEAD'?undefined:'ok');
       }
       if (url.pathname === '/healthz') return send(200, {ok:true});
+      if((db.classControls?.from<=Date.now()&&Date.now()<db.classControls?.to)&&!url.pathname.startsWith('/api/admin/')&&!['/admin','/admin/','/admin.html'].includes(url.pathname)&&!/^\/[a-z0-9-]+\.(js|css)$/i.test(url.pathname)){
+        if(url.pathname.startsWith('/api/'))return send(503,{error:'网站临时维护中'});
+        res.writeHead(503,{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store'});
+        return res.end('<meta charset=utf-8><meta http-equiv=refresh content=15><h1>网站维护中，稍后自动重试</h1>')
+      }
       if (!url.pathname.startsWith('/api/')) {
         if (!['GET','HEAD'].includes(req.method)) return send(405,{error:'不支持的请求方式'});
         const pathname = decodeURIComponent(url.pathname);

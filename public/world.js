@@ -17,14 +17,14 @@ function showHunt(){
  const scores=roundView?h?.scores:w.practice;
  const rows=Object.entries(scores||{}).sort((a,b)=>b[1]-a[1]);
  const i=rows.findIndex(x=>x[0]===me);
- $('#huntTop').textContent=left?'全班赛剩 '+left+' 秒'+(left<17?' · 仅可练习':''):'练习最佳 · '+(w.practice?.[me]??'—')+' 只';
- $('#myPlace').textContent=i<0?'尚未上榜':'我的排名 #'+(i+1)+' · '+rows[i][1]+' 只';
+ $('#huntTop').textContent=left?'全班赛剩 '+left+' 秒'+(left<17?' · 仅可练习':''):'练习最佳 · '+(w.practice?.[me]??'—')+' 分';
+ $('#myPlace').textContent=i<0?'尚未上榜':'我的排名 #'+(i+1)+' · '+rows[i][1]+' 分';
  $('#roundTab').textContent=left?'全班赛 · '+left+'s':h?'上轮比赛':'全班赛';
  $('#roundTab').setAttribute('aria-pressed',String(roundView));
  $('#practiceTab').setAttribute('aria-pressed',String(!roundView));
  put('huntRows',rows.map(([id,n],index)=>{
   const u=w.people[id],icon=u?.pet==='liubang'?'liubang-1':u?.pet||'panda';
-  return '<div class="place'+(id===me?' self':'')+'"><b>'+(index+1)+'</b><img alt="" src="/assets/mascots-v1/'+esc(icon)+'.svg"><span>'+esc(u?.name||'同学')+(id===me?' · 我':'')+'</span><strong>'+n+' 只</strong></div>'
+  return '<div class="place'+(id===me?' self':'')+'"><b>'+(index+1)+'</b><img alt="" src="/assets/mascots-v1/'+esc(icon)+'.svg"><span>'+esc(u?.name||'同学')+(id===me?' · 我':'')+'</span><strong>'+n+' 分</strong></div>'
  }).join('')||'<p>'+(roundView&&!h?'等待管理员开赛':'还没有成绩，来拿第一吧！')+'</p>');
  if(!play)go.textContent=left>=17?'参加全班赛':'练习抓鸡 · 15 秒';
 }
@@ -53,6 +53,8 @@ gate.onsubmit=async e=>{
 };
 
 function jump(){
+ const v=Math.random();variant=play.n===0?'':v<.15?'gold':v<.28?'bomb':v<.36?'star':'';
+ runner.className=variant+'18';runner.dataset.bonus=({gold:'金 +3',bomb:'雷 −2',star:'★ 双倍'})[variant]||'';
  const x=park.clientWidth-runner.offsetWidth,y=park.clientHeight-runner.offsetHeight;
  runner.style.left=(5+Math.random()*90)*x/100+'px';
  runner.style.top=(.28+Math.random()*.68)*y+'px';
@@ -61,26 +63,27 @@ function stepHunt(){
  if(!play)return;
  const remain=play.end-performance.now();
  if(remain>0){
- meter.textContent=Math.ceil(remain/1000)+' 秒  /  '+play.n+' 只';
+ meter.textContent=Math.ceil(remain/1000)+' 秒  /  '+play.n+' 分 · '+combo+' 连击';
  if(performance.now()>play.next){jump();play.next=performance.now()+1250}
  return
  }
- const {key,n}=play;play=null;
+ runner.className='';runner.dataset.bonus='';combo=bonus=0;const {key,n}=play;play=null;
  runner.disabled=true;runner.removeAttribute('style');go.disabled=false;
  best=Math.max(key?w.hunt?.scores?.[w.me.id]||0:w.practice?.[w.me.id]||0,n);
- meter.textContent='抓到 '+n+' 只 · 最佳 '+best;
+ meter.textContent='抓到 '+n+' 分 · 最佳 '+best;
  roundView=!!key;sync(key?'huntScore':'practiceScore',{key,n});
  showHunt()
 }
 go.onclick=()=>{
- if(play||!w)return;
+ if(play||!w||w.locks?.all||w.locks?.hunt)return;
  const h=w.hunt;
  play={key:h&&h.until-clock()>=16000?h.key:null,end:performance.now()+15000,n:0,next:0};
  go.disabled=true;go.textContent='快点操场上的鸡！';runner.disabled=false;stepHunt()
 };
 runner.onclick=()=>{
  if(!play||performance.now()>=play.end||performance.now()<play.lock)return;
- play.n++;play.lock=performance.now()+150;play.next=0;stepHunt()
+ combo=variant==='bomb'?0:combo+1;if(variant==='star')bonus=performance.now()+2500;
+ play.n=Math.min(300,Math.max(0,play.n+(variant==='bomb'?-2:variant==='gold'?3:bonus>performance.now()||combo%5===0?2:1)));play.lock=performance.now()+150;play.next=0;stepHunt()
 };
 setInterval(stepHunt,100);setInterval(showHunt,1000);
 
@@ -104,6 +107,50 @@ function rain(icon,count){
  if(matchMedia('(prefers-reduced-motion: reduce)').matches)return;
  for(let i=0;i<count;i++){const n=document.createElement('span');n.className='fall';n.textContent=icon;n.style.left=Math.random()*94+'vw';n.style.animationDelay=Math.random()*1.5+'s';document.body.append(n);setTimeout(()=>n.remove(),4800)}
 }
+let table='',variant='',combo=0,bonus=0;
+const board=$('#stones');
+for(let i=0;i<225;i++){
+ const b=document.createElement('button');b.type='button';b.title=(i%15+1)+'列 '+(1+Math.floor(i/15))+'行';
+ b.onclick=()=>sync('stone',{table,i});board.appendChild(b)
+}
+$('#tables').onclick=e=>{
+ const b=e.target.closest('[data-table]');if(!b)return;
+ table=b.dataset.table;
+ if(b.dataset.sit)sync('sit',{table});else render()
+};
+$('#leaveTable').onclick=()=>{if(confirm('结束这局棋？'))sync('leaveTable',{table})};
+$('#invite').onclick=()=>prompt('把房号发给同学，对方可在棋厅加入或旁观',table);
+$('#answerQuiz').onclick=()=>sync('buzz',{key:w.quiz.key,text:val('buzzText')});
+$('#undoPen').onclick=()=>{if(!stroke)enqueue('undo')};
+$('#liteMode').onclick=()=>{document.body.classList.toggle('lite18');plusRender();try{localStorage.lite18=document.body.classList.contains('lite18')?'1':'0'}catch{}};
+try{if(localStorage.lite18==='1')document.body.classList.add('lite18')}catch{}
+function plusRender(){
+ const id=w.me.id,n=k=>esc(w.people[k]?.name||'同学'),tables=w.rooms.tables||{},q=w.quiz;
+ const locks=w.locks||{};
+ $('#liteMode').textContent=document.body.classList.contains('lite18')?'恢复动效':'低配模式';
+ const items=Object.entries(tables).filter(([k,g])=>clock()-g.time<1800000);
+ if(!items.some(([k])=>k===table))table=items.find(([k,g])=>[g.black,g.white].includes(id))?.[0]||items[0]?.[0]||'';
+ put('tables',items.map(([k,g])=>'<button data-table="'+k+'">#'+k+' · '+n(g.black)+(g.white?' 对 '+n(g.white):' 等待加入')+'</button>'+(!g.white&&g.black!==id?'<button data-table="'+k+'" data-sit="1">执白加入</button>':'')).join('')||'还没有棋桌，开一桌邀请同学吧。');
+ const g=tables[table];
+ $('#chessPlay').hidden=!g;
+ if(g){
+ const turn=g.moves.length%2?g.white:g.black,player=g.black===id||g.white===id;
+ $('#leaveTable').hidden=!player;
+ put('turn','房间 '+table+' · '+(player?'':'旁观 · ')+(g.win?n(g.win)+' 获胜':!g.white?'等待白方':g.moves.length===225?'平局':(turn===id?'轮到你':n(turn)+' 落子')+(turn===g.black?' · 黑棋':' · 白棋')));
+ Array.from(board.children).forEach((b,i)=>{const j=g.moves.indexOf(i);b.className=j<0?'':(j%2?'white18':'black18')+(j===g.moves.length-1?' last18':'');b.disabled=!!(g.win||!g.white||turn!==id||j>=0)})
+ }
+ $('#quick').hidden=!q;
+ if(q){put('quizTitle',esc(q.q)+' · '+(q.win?n(q.win)+' 答对了':secs(q.until)+' 秒'));$('#answerQuiz').disabled=!!q.win||!secs(q.until)}
+ const awards=[w.me.checked&&'早鸟',w.me.wins&&'首胜',w.me.games>=3&&'全能选手',w.practice?.[id]>=10&&'捉鸡高手'].filter(Boolean);
+ $('#badges').textContent=awards.length?'★ '+awards.join(' · '):'签到解锁早鸟称号';
+ $('#wallet').classList.toggle('frame18',awards.length>=2);
+ $('#tools18').hidden=$('#erase').hidden;
+ $('#locked18').textContent=locks.all?'课堂模式 · 游戏暂停':Object.keys(locks).filter(k=>locks[k]).map(k=>({hunt:'抓鸡',spy:'卧底',fight:'对战',board:'大富翁',coop:'鸡窝',chess:'五子棋',race:'打字',paint:'绘画',quiz:'抢答'}[k])+'已暂停').join(' · ');
+ go.disabled=!!(play||locks.all||locks.hunt);
+ if(play&&(locks.all||locks.hunt)){play=null;runner.disabled=true;runner.className='';runner.dataset.bonus='';runner.removeAttribute('style');combo=bonus=0;meter.textContent='已暂停'}
+}
+
+
 function render(){
  const {me:p,people,rooms:r}=w,id=p.id,now=clock(),others=Object.values(people).filter(u=>u.id!==id);
  const name=k=>esc(people[k]?.name||'路人'),pet=u=>'<img class="sprite" src="/assets/mascots-v1/'+esc(u.pet==='liubang'?'liubang-1':u.pet||'panda')+'.svg" alt="'+esc(w.pets.find(a=>a.id===u.pet)?.name||'伙伴')+'">',pairs=arr=>arr.map(u=>[u.id,u.name+' · '+u.id.slice(-4)]);
@@ -115,7 +162,7 @@ function render(){
   initialized=true
  }
  put('wallet',esc(p.name)+'　·　Lv.'+(1+Math.floor(p.xp/40))+'　·　'+p.coins+' 学分币　·　'+p.xp+' XP');
- if(!gate.hidden)return;
+ if(!gate.hidden)return;plusRender();if(w.locks?.all){$('#locked18').textContent='课堂模式 · 小世界暂停'}
  showHunt();
  put('daily',tile((p.checked?'已签到':'待签到')+'　'+(p.egg?'盲盒已开':'盲盒待开'))+'参与三次挑战 '+Math.min(3,p.games)+'/3 · 奖励 15 币');
  put('banner',[w.broadcast?.until>now?'📢 '+esc(w.broadcast.text):'',w.boost>now?'双倍经验 '+secs(w.boost)+'s':'',w.merchant>now?'神秘商人营业中':''].filter(Boolean).join('　'));
@@ -126,7 +173,7 @@ function render(){
  all('[data-events]').forEach(n=>{if(n.dataset.prev!==events){n.innerHTML=events;n.dataset.prev=events}});
  options('rival',pairs(others));options('friend',pairs(others.filter(u=>u.chicks.length)));
  const versus=()=>put('duel','<div class="duel">'+pet(p)+'<b>VS</b>'+(people[val('rival')]?pet(people[val('rival')]):'等待对手')+'</div>');
- $('#rival').onchange=versus;versus();
+ $('#rival').onchange=()=>{versus();$('#fightBars').textContent=''};versus();
  put('arena',(r.arena||[]).map(s=>tile(esc(s))).join(''));
  put('ranks',Object.values(people).sort((a,b)=>b.wins-a.wins).slice(0,5).map(u=>tile(pet(u)+' '+name(u.id)+' · Lv.'+u.level+' · '+u.wins+' 胜')).join(''));
  put('board',w.land.map((v,i)=>'<div class="'+(p.pos===i?'here':'')+'">'+(p.pos===i?'📍 ':'')+v+'<br>'+(w.owned[i]?name(w.owned[i]):i?'空地':'经过 +6')+'<br>'+Object.values(people).filter(u=>u.pos===i).map(pet).join('')+'</div>').join(''));
@@ -137,7 +184,7 @@ function render(){
  put('progress',g?Object.entries(g.progress).map(([k,v])=>tile(pet(people[k]||{})+name(k)+' <progress value="'+v+'" max="100"></progress> '+v+'%')).join(''):'');
  const s=r.spy;
  options('suspect',pairs(others.filter(u=>s?.ids.includes(u.id))));
- put('spy',s?tile(esc(s.result|| (secs(s.ends)?w.hand?'你的词：'+w.hand:'已加入 '+s.ids.length+' 人':'本轮已超时')))+s.ids.map(k=>tile(name(k)+'　'+esc(s.clues[k]||'…')+(s.votes[k]?' ✓':''))).join(''):'');
+ put('spy',s?tile(esc(s.result|| (secs(s.ends)?w.hand?'你的词：'+w.hand+' · '+(secs(s.speak)?'发言剩 '+secs(s.speak)+' 秒':'请投票'):'已加入 '+s.ids.length+' 人':'本轮已超时')))+s.ids.map(k=>tile(name(k)+'　'+esc(s.clues[k]||'…')+(s.votes[k]?' ✓':''))).join(''):'');
  const a=r.paint;
  put('hint',a?tile(esc(a.result||(!secs(a.ends)?'本轮结束':(w.hint?'请画：'+w.hint:name(a.painter)+' 正在画')+' · '+secs(a.ends)+' 秒'))):'等待画手');
  if(stroke&&(!a||a.result||!w.hint||!secs(a.ends))){clearTimeout(chunkTimer);chunkTimer=null;penId=stroke=null;painting=''}
@@ -165,12 +212,18 @@ async function sync(op,args={}){
  const data=await resp.json();if(!resp.ok)throw Error(data.error||'请求失败');
  if(version===revision){drift=(data.serverTime||Date.now())-Date.now();w=data;if(op==='join'){gate.hidden=true;$('main').hidden=false;tab();window.scrollTo(0,0)}render()}
  if(op&&!['stroke','type'].includes(op))toast(data.msg);
- if(op==='paint')$('#topic').value='';if(op==='guess')$('#guess').value='';if(op==='fight'&&data.msg.includes('红温'))rain('🔥',16);if(op==='egg'&&/金鸡|机械鸡|程序员鸡|暴走鸡/.test(data.msg)){rain('🏆',24);toast('这把高端局！'+data.msg)}
+ if(op==='fight'){const bars=$('#fightBars'),loss=data.msg.includes('红温');
+ bars.innerHTML='<div>我的体力 <progress max="100" value="100"></progress></div><div>对手体力 <progress max="100" value="100"></progress></div>';
+ const hp=bars.querySelectorAll('progress');let round=0;
+ const punches=setInterval(()=>{round++;hp[loss?0:1].value=Math.max(0,100-round*25);hp[loss?1:0].value=100-round*16;if(round===4)clearInterval(punches)},170);
+ const v=$('.duel');if(v){v.classList.add('hit18');v.querySelector('b').textContent=data.msg.includes('红温')?'败':'胜';setTimeout(()=>{v.classList.remove('hit18');v.querySelector('b').textContent='VS'},1300)}}
+   if(op==='paint')$('#topic').value='';if(op==='guess')$('#guess').value='';if(op==='fight'&&data.msg.includes('红温'))rain('🔥',16);if(op==='egg'&&/金鸡|机械鸡|程序员鸡|暴走鸡/.test(data.msg)){rain('🏆',24);toast('这把高端局！'+data.msg)}
  }catch(e){toast(e.message)}
  finally{pending--}
 }
 const canvas=$('canvas'),ctx=canvas.getContext('2d');
-function line(a){if(a.length===4&&a[0]===a[2]&&a[1]===a[3]){ctx.beginPath();ctx.fillStyle='#144939';ctx.arc(a[0],a[1],2,0,Math.PI*2);ctx.fill();return}ctx.beginPath();ctx.strokeStyle='#144939';ctx.lineWidth=4;ctx.lineCap='round';for(let n=0;n<a.length;n+=2)ctx.lineTo(a[n],a[n+1]);ctx.stroke()}
+let brush={};
+ function line(raw){const a=raw.points||raw,color=raw.color||'#144939',size=raw.size||4;ctx.lineJoin='round';if(a.length===4&&a[0]===a[2]&&a[1]===a[3]){ctx.beginPath();ctx.fillStyle=color;ctx.arc(a[0],a[1],size/2,0,Math.PI*2);ctx.fill();return}ctx.beginPath();ctx.strokeStyle=color;ctx.lineWidth=size;ctx.lineCap='round';for(let n=0;n<a.length;n+=2)ctx.lineTo(a[n],a[n+1]);ctx.stroke()}
 function point(e){const r=canvas.getBoundingClientRect();return [Math.round(Math.max(0,Math.min(500,500*(e.clientX-r.left)/r.width))),Math.round(Math.max(0,Math.min(300,300*(e.clientY-r.top)/r.height)))]}
 let penId=null,queued=0,chain=Promise.resolve(),chunkTimer;
 function enqueue(op,params={}){
@@ -181,21 +234,21 @@ function enqueue(op,params={}){
 function flush(end){
  clearTimeout(chunkTimer);chunkTimer=null;
  if(!stroke)return;
- if(stroke.length>=4)enqueue('stroke',{points:stroke});
+ if(stroke.length>=4)enqueue('stroke',{...brush,points:stroke});
  stroke=end?null:stroke.slice(-2);
  if(end)penId=null
 }
 function appendPoint(e){
  const xy=point(e);
  if(xy[0]===stroke[stroke.length-2]&&xy[1]===stroke[stroke.length-1])return;
- stroke.push(...xy);line(stroke.slice(-4));
+ stroke.push(...xy);line({...brush,points:stroke.slice(-4)});
  if(stroke.length>=240)flush(false);
  if(!chunkTimer)chunkTimer=setTimeout(()=>flush(false),360)
 }
 canvas.onpointerdown=e=>{
  const a=w?.rooms.paint;
  if(stroke||!a||a.result||!w.hint||!secs(a.ends)||e.button!==0)return;
- canvas.setPointerCapture(e.pointerId);penId=e.pointerId;stroke=point(e);
+ canvas.setPointerCapture(e.pointerId);penId=e.pointerId;brush={pen:Date.now()+'-'+Math.random(),color:$('#rub18').checked?'#ffffff':val('ink18'),size:$('#rub18').checked?24:+val('size18')};stroke=point(e);
 };
 canvas.onpointermove=e=>{
  if(stroke&&penId===e.pointerId){
@@ -206,7 +259,7 @@ canvas.onpointermove=e=>{
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{
  if(!stroke||penId!==e.pointerId)return;
  if(e.type==='pointerup')appendPoint(e);
- if(stroke.length===2){stroke.push(...stroke);line(stroke)}
+ if(stroke.length===2){stroke.push(...stroke);line({...brush,points:stroke})}
  flush(true)
 };
 $('#guess').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)$('#guessBtn').click()};
@@ -229,5 +282,5 @@ document.onclick=e=>{
  const params={paint:{text:val('topic').trim()},join:{name:val('nickname'),pet:val('pet'),text:val('suffix')},gift:{amount:+val('amount'),count:+val('count')},clue:{text:val('clue')},guess:{text:val('guess'),key:w.rooms.paint?.ends},fight:{target:val('rival')},steal:{target:val('friend')},spyVote:{target:val('suspect')}};
  sync(op,params[op]||{i:+b.dataset.i,key:op==='vote'?+b.dataset.key:b.dataset.key})
 };
-fetch('/api/admin/session',{cache:'no-store'}).then(x=>x.json()).then(x=>{admin=x.authenticated;$('#ops').hidden=!admin;$('#login').hidden=admin}).catch(()=>{}).finally(()=>{sync();setInterval(()=>sync(),1800)});
+fetch('/api/admin/session',{cache:'no-store'}).then(x=>x.json()).then(x=>{admin=x.authenticated;$('#ops').hidden=!admin;$('#login').hidden=admin}).catch(()=>{}).finally(()=>{sync();setInterval(()=>sync(),document.body.classList.contains('lite18')?3500:1800)});
 })();

@@ -33,7 +33,7 @@ header{display:grid;grid-template-columns:auto auto 1fr;position:relative;align-
  .toss25{animation:roll25 .48s ease-out}@keyframes roll25{0%{transform:rotate(-100deg) scale(.65)}50%{transform:translateY(-9px) rotate(24deg)}100%{transform:none}}
  </style>
 <main>
-<header><a href="/" aria-label="首页">‹</a><h1>学霸聊天室</h1><button id="pin" hidden aria-label="查看群公告"></button><span id="status">连接中</span></header>
+<header><a href="/" aria-label="首页">‹</a><h1>学霸聊天室</h1><button id="pin" hidden aria-label="查看群公告"></button><span id="status">连接中</span><button id="extra18" type="button">更多</button></header><div id="pollBar18" hidden style="padding:6px 12px;background:#fff0c7;overflow-wrap:anywhere"></div><progress id="send18" hidden max="100" style="width:100%"></progress>
 <nav><select id="rooms" aria-label="会话"></select><button id="play25">🎮 小世界</button><button id="create">建群</button><button id="people">成员</button><button id="sound">提示音关</button><button id="manage" hidden>群管理</button></nav>
 <div id="log" role="log"></div><button id="jump" hidden>查看新消息 ↓</button>
 <small id="privacy" hidden style="padding:6px 14px;background:#fff4d8;color:#684717">私聊记录可由班级管理员在后台查看</small><div id="typing"></div><div id="note" role="status"></div>
@@ -73,9 +73,35 @@ const unread=new Map(),titles=new Map(),drafts=new Map();
 const isKeeper=v=>v.normalize('NFKC').replace(/[\s\u200b-\u200f\ufeff]/g,'')==='网管';
 nick.value=localStorage.studyNick||'';
 if(isKeeper(nick.value))nick.value='';
+function upload18(path,body){
+ return new Promise((resolve,reject)=>{
+  const x=new XMLHttpRequest(),bar=$('#send18');bar.value=0;bar.hidden=false;
+  x.open('POST','/api/'+path);x.setRequestHeader('Content-Type','application/json');x.timeout=120000;
+  x.upload.onprogress=e=>{if(e.lengthComputable)bar.value=100*e.loaded/e.total};
+  x.onloadend=()=>{bar.hidden=true};
+  x.onerror=x.ontimeout=()=>reject(Error('上传失败，请检查连接'));
+  x.onload=()=>{try{const data=JSON.parse(x.responseText);if(x.status>=400)throw Error(data.error);resolve(data)}catch(e){reject(e)}};
+  x.send(JSON.stringify(body))
+ })
+}
+log.style.backgroundColor=localStorage.chatTint||'';setInterval(()=>{if(!document.hidden&&room==='main'&&messages.some(m=>m.mine))refresh()},12000);
+$('#extra18').onclick=()=>{
+ openMenu('聊天工具');
+ action('✊ 猜拳',()=>{if(busy||recording||box.value||media||documentFile)return say('请先发完当前消息');box.value='/猜拳';$('form').requestSubmit()});
+ action('搜索已加载的消息',()=>{
+  const q=prompt('输入昵称或关键词');if(!q)return;
+  openMenu('搜索结果');const found=messages.filter(m=>((m.name||'')+' '+(m.text||'')).includes(q));
+  if(!found.length)menu.append(make('p','没有找到'));
+  for(const m of found)menu.append(make('p',m.name+' · '+(m.text||'附件')))
+ });
+ action('聊天背景',()=>{openMenu('选择颜色');for(const [title,color] of Object.entries({薄荷:'#e4f4e8',杏仁:'#fff4df',晴空:'#dceefb',默认:''}))action(title,()=>{log.style.backgroundColor=localStorage.chatTint=color})});
+ action('消息头像',()=>{openMenu('新消息头像');for(const face of ['🐼','🐥','🐧','🐸','🦊','🐱','默认'])action(face,()=>{localStorage.face18=face==='默认'?'':face})})
+};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
+
 async function api(path='',body){
  if(admin&&path==='chat'&&body)path='admin/chat?mode=member';
- const r=await fetch('/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
+ if(body?.file)return upload18(path,body);const r=await fetch('/api/'+path,{cache:'no-store',...(body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{})});
  const data=await r.json();if(!r.ok)throw Error(data.error||'请求失败');return data;
 }
 function option(id,title){
@@ -170,7 +196,9 @@ function draw(follow){
    continue;
   }
   const row=make('article'),section=make('section'),bubble=make('div'),avatar=make('button',Array.from(m.name)[0]);
-  avatar.className='avatar';avatar.onclick=()=>person({id:m.author,name:m.name});
+  avatar.className='avatar';if(m.face)avatar.textContent=m.face;
+  let tap;avatar.onclick=()=>{clearTimeout(tap);tap=setTimeout(()=>person({id:m.author,name:m.name}),320)};
+  avatar.ondblclick=()=>{clearTimeout(tap);api('chat',{room,name:nick.value,text:'拍了拍 '+m.name,mention:m.author}).then(()=>refresh(true)).catch(e=>say(e.message))};
   if(m.mine)row.className='mine';
   const meta=make('small',m.name+' · '+new Date(m.time).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})+(m.mention===me?' · 提到了你':''));
   bubble.className='bubble';
@@ -191,6 +219,8 @@ function draw(follow){
   const die=diceFace(m);if(die){bubble.classList.add('diceOnly');bubble.append(die)}else bubble.append(document.createTextNode(m.text));
   meta.onclick=bubble.onclick=()=>messageMenu(m);
   window.classPlay?.decorate(m,avatar,bubble,meta);
+  if(m.mine&&m.readCount!=null)meta.textContent+=' · '+m.readCount+' 人已读';
+  if(m.hand18){bubble.style.fontSize='38px';bubble.prepend(make('span',['','✊','✌️','✋'][m.hand18]));if(!rolled.has(m.id)){rolled.add(m.id);bubble.classList.add('toss25')}}
   section.append(meta,bubble);row.append(avatar,section);log.append(row);
  }
  if(follow)bottom();else{log.scrollTop=top;$('#jump').hidden=false}
@@ -198,7 +228,7 @@ function draw(follow){
 async function refresh(force=false){
  const version=++revision;
  try{
-  const data=await api('chat?room='+encodeURIComponent(room));
+  const data=await api('chat?room='+encodeURIComponent(room)+(document.hidden?'':'&seen=1'));
   if(version!==revision)return;
   showPin(data.pinned);
   messages=data.messages.filter(m=>m.id!==data.pinned?.id);
@@ -347,7 +377,7 @@ $('form').onsubmit=async e=>{
  try{
   if(documentFile)say('正在发送文件…');
   const file=documentFile?await filePayload(documentFile):undefined;
-  await api('chat',{room,name:nick.value,text:window.classPlay?.command(box.value)??box.value,media,file,reply:reply?.id,mention});
+  await api('chat',{room,name:nick.value,face:localStorage.face18,text:window.classPlay?.command(box.value)??box.value,media,file,reply:reply?.id,mention});
   say('');
   box.value='';reply=mention=null;media='';documentFile=null;preview();await refresh(true);
  }catch(e){say(e.message)}
@@ -361,4 +391,4 @@ async function start(){
  preview();connect();
 }
 start().catch(e=>say('连接失败，请刷新页面。'+e.message));
-</script><script src="/world-link.js?v=entry25"></script></html>
+</script><script src="/world-link.js?v=p18-entry25"></script></html>

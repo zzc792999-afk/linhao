@@ -14,6 +14,13 @@ function flash(text,icon,count=16){
 let seen=new Set();
 function accept(s){
  state=s;
+ if(chat&&document.getElementById('pollBar18')){
+  const bar=document.getElementById('pollBar18');bar.hidden=!s.poll;
+  if(s.poll){bar.textContent=s.poll.question+'　';for(const [i,label] of ['赞成','反对'].entries()){
+   const b=document.createElement('button');b.textContent=label+' '+Object.values(s.poll.votes).filter(v=>v===i).length;
+   b.onclick=()=>sync('vote',{key:s.poll.key,i});bar.append(b)
+  }}
+ }
  if(chat){
   const btn=$('#play25');btn.textContent='🎮 '+s.me.coins+' 币'+(s.packets.some(x=>x.left&&!x.claims[s.me.id])?' 🧧':'');
   const cur=JSON.stringify([s.people,s.reactions]);

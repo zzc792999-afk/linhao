@@ -44,6 +44,35 @@ export function adminRoutes(db,readJson){
    await db.audit(randomBytes(16).toString('hex'),'管理员登录','',new Date().toISOString());send(200,{ok:true});return true;
   }
   if(!authenticated){send(401,{error:'请先登录管理员后台'});return true}
+  if(url.pathname==='/api/admin/desk18'){
+   const now=Date.now(),flags=db.classControls||(db.classControls={});
+   if(req.method==='PUT'){
+    const x=await readJson(req);
+    if(x?.op==='timer'&&Number.isInteger(x.delay)&&Number.isInteger(x.duration)&&x.delay>=0&&x.delay<=1440&&x.duration>=0&&x.duration<=1440){
+     flags.from=x.duration?now+x.delay*60000:0;flags.to=x.duration?flags.from+x.duration*60000:0;
+    }else if(['clear','undo'].includes(x?.op)&&['chat','rank','games'].includes(x.kind)){
+     const key=x.kind==='chat'?'study_chat_v1':'world_25_v1',bak='restore18_'+x.kind;
+     const raw=await db.setting(key,null);
+     if(!raw){send(400,{error:'暂无数据'});return true}
+     const data=JSON.parse(raw);
+     const fields=x.kind==='rank'?['practice','hunt']:['rooms','quiz','land','boss'];
+     const saved=JSON.parse(await db.setting(bak,'null'));
+     if(x.op==='undo'&&!saved){send(400,{error:'没有可恢复的备份'});return true}
+     let next;
+     if(x.kind==='chat'){
+      if(x.op==='undo'&&data.length){send(409,{error:'已有新消息，不能覆盖'});return true}
+      next=x.op==='clear'?[]:saved;
+     }else{
+      next={...data};for(const k of fields)delete next[k];
+      Object.assign(next,x.op==='undo'?saved:x.kind==='games'?{rooms:{},land:{}}:{});
+     }
+     if(x.op==='clear')await db.saveSetting(bak,JSON.stringify(x.kind==='chat'?data:Object.fromEntries(fields.map(k=>[k,data[k]]))));
+     if(!await db.compareSetting(key,raw,JSON.stringify(next))){send(409,{error:'数据已变化，请刷新'});return true}
+    }else{send(400,{error:'无效操作'});return true}
+   }else if(req.method!=='GET'){send(405,{});return true}
+   const active=Object.values(db.live18||{}).filter(a=>now-a.at<30000);
+   send(200,{online:active.length,playing:active.filter(a=>a.game>now-30000).length,up:Math.floor(process.uptime()/60),from:flags.from,to:flags.to});return true
+  }
   if(url.pathname==='/api/admin/chat'){await createChat(db,readJson)(req,res,owner,send);return true}
   if(await arcadeAdmin(req,res,url,owner,send))return true;
   if(await campusAdmin(req,res,url,owner,send))return true;

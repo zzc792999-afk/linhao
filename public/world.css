@@ -40,3 +40,19 @@
 
 canvas{user-select:none;display:block}#answerRow:not([hidden]),#topicRow:not([hidden]){display:flex}#guess,#topic{min-width:0;flex:1}
 #coop>article:only-child{grid-column:1/-1}
+
+#stones{display:grid;grid-template-columns:repeat(15,1fr);max-width:555px;background:#edc17d;padding:5px;border-radius:8px;margin:auto}
+#stones button,#stones button:disabled{margin:0;padding:0;opacity:1;width:100%;height:auto;aspect-ratio:1;border-radius:0;position:relative;background:linear-gradient(transparent 48%,#845b31 48% 52%,transparent 52%),linear-gradient(90deg,transparent 48%,#845b31 48% 52%,transparent 52%)}
+#stones button:before{display:block;content:"";padding-top:100%}
+#stones button:after{position:absolute;inset:6%;border-radius:100%;content:""}
+#stones .white18:after{background:radial-gradient(circle at 35% 25%,white,#ddd)}
+#stones .black18:after{background:radial-gradient(circle at 35% 25%,#555,#111)}
+#stones .last18:after{box-shadow:0 0 0 2px #dc4235}
+#stones button:enabled:hover{background:#fff6}
+#quick{background:#ffe6a4;padding:12px;border-radius:15px;color:#173f34}
+#tools18 input{height:40px;padding:3px;width:54px;vertical-align:middle}
+.frame18{outline:2px solid #ffda7f;border-radius:9px;padding:4px}
+.lite18 *{animation:none!important;transition:none!important;box-shadow:none!important}
+#runner.gold18 img{filter:sepia(1) saturate(6)}#runner.bomb18 img{filter:brightness(.45)}
+#runner:after{content:attr(data-bonus);position:absolute;top:-6px;right:0;background:#18483a;color:white;border-radius:12px;padding:0 4px}
+.duel.hit18{animation:bang18 .38s}@keyframes bang18{50%{transform:scale(.94);background:#ff996c}}

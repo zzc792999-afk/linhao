@@ -30,7 +30,7 @@ function state(w,id,t,full){
  const hint=paint?.painter===id?secret?.draw:'';if(paint&&t>=paint.ends&&!paint.result)rooms.paint={...paint,result:'时间到 · 答案是 '+secret?.draw};
  const common={serverTime:Date.now(),me:w.people[id]||fresh(id),people:users(w),weather:w.weather,boost:w.boost,broadcast:w.broadcast,riotAt:w.riotAt,hatches:w.hatches||[],packets:w.bag.filter(x=>x.until>t),poll:w.poll,merchant:w.merchant,fx:w.fx};
  if(!full)return {...common,reactions:w.reactions};
- return {...common,rooms,hand,hint,pets,goods,land,owned:w.land,log:w.log,day:w.day,riot:w.riot,boss:w.boss,hunt:w.hunt,practice:w.practice||{}};
+ return {...common,rooms,hand,hint,pets,goods,land,owned:w.land,log:w.log,day:w.day,riot:w.riot,boss:w.boss,locks:w.locks,quiz:w.quiz,hunt:w.hunt,practice:w.practice||{}};
 }
 export async function world(db,owner,id,b,admin,get,send){
  const op=b.op;
@@ -53,8 +53,36 @@ export async function world(db,owner,id,b,admin,get,send){
   const reward=(x,n)=>{earn(x,n);x.wins++;};
   const packet=(amount,count,by)=>{requireIt(w.bag.filter(x=>x.until>t&&x.left).length<10,'请先领完几个红包');w.bag=[{key:id+t,by,amount,left:count,claims:{},until:t+3600000},...w.bag.filter(x=>x.until>t)].slice(0,15)};
   try{
+   const category=Object.entries({chess:'roomNew sit stone leaveTable',spy:'spyStart spyJoin spyVote clue',paint:'paint stroke clear undo guess',race:'race type',hunt:'practiceScore huntScore',board:'move',fight:'fight boss arena',coop:'egg riot steal',quiz:'buzz'}).find(([k,v])=>v.split(' ').includes(op))?.[0];
+   if(w.locks?.all&&!['join','vote','react','event'].includes(op))requireIt(false,'课堂模式已开启');if(category)requireIt(!w.locks?.all&&!w.locks?.[category],'该活动已暂停');
    switch(op){
+        case 'roomNew':{
+     const tables=r.tables||={};
+     for(const [k,g] of Object.entries(tables))if(t-g.time>1800000||g.black===id)delete tables[k];
+     requireIt(Object.keys(tables).length<20,'棋桌已满');
+     let k;do{k=String(roll(9000)+1000)}while(tables[k]);
+     tables[k]={black:id,time:t,moves:[]};msg='房号 '+k;break}
+    case 'sit':case 'stone':case 'leaveTable':{
+     const g=r.tables?.[b.table];requireIt(g?.moves&&t-g.time<1800000,'房间已结束');
+     if(op==='leaveTable'){requireIt([g.black,g.white].includes(id));delete r.tables[b.table];break}
+     if(op==='sit'){requireIt(!g.white&&g.black!==id,'座位已满');g.white=id;g.time=t;break}
+     const i=b.i,side=g.moves.length%2;
+     requireIt(g.white&&!g.win&&id===(side?g.white:g.black)&&valid(i,225)&&!g.moves.includes(i),'还未轮到你或该位置已有棋子');
+     g.moves.push(i);g.time=t;
+     const has=(x,y)=>x>=0&&x<15&&y>=0&&y<15&&g.moves.indexOf(y*15+x)%2===side;
+     for(const [x,y] of [[1,0],[0,1],[1,1],[1,-1]]){
+      let n=1;for(const dir of [-1,1])for(let j=dir;has(i%15+x*j,Math.floor(i/15)+y*j);j+=dir)n++;
+      if(n>=5){g.win=id;log(p.name+' 五子连珠！');game();break}
+     }break}
+    case 'buzz':{
+     const g=w.quiz;requireIt(g&&g.key===b.key&&g.until>t&&!g.win,'抢答已结束');
+     cool(650);requireIt(text(b.text,50).toLowerCase()===secret.answer,'再想一想');
+     g.win=id;reward(p,10);log(p.name+' 抢答成功！');break}
+    case 'undo':{
+     const g=r.paint;requireIt(g?.painter===id&&g.ends===b.key&&t<g.ends&&!g.result);
+     const last=g.lines.pop();while(last?.pen&&g.lines.length&&g.lines[g.lines.length-1].pen===last.pen)g.lines.pop();break}
     case 'join':{
+
      const name=text(b.name,16);requireIt(name&&pets.some(x=>x.id===b.pet),'填写昵称并选择吉祥物');
      p.card=true;p.name=name;p.pet=b.pet;p.suffix=text(b.text,15)||'的键盘';msg='资料已保存';break}
     case 'sign':requireIt(!p.checked,'今天已经签到');p.checked=true;earn(p,20);msg='签到成功 +20';break;
@@ -94,20 +122,27 @@ export async function world(db,owner,id,b,admin,get,send){
      if(!w.boss.hp){for(const who of Object.keys(w.boss.ids))reward(w.people[who],30);log('全班击败了巨型鸡王，参战同学各得 30 币')}game();break}
     case 'practiceScore':{
      requireIt(p.card,'请先提交名片');
-     requireIt(Number.isInteger(b.n)&&b.n>=0&&b.n<=100,'成绩无效');
+     requireIt(Number.isInteger(b.n)&&b.n>=0&&b.n<=300,'成绩无效');
      requireIt(!p.practiceAt||t-p.practiceAt>=14000,'请完整练习一轮');
      p.practiceAt=t;w.practice||={};w.practice[id]=Math.max(w.practice[id]||0,b.n);
-     msg='已上榜 · 个人最佳 '+w.practice[id]+' 只';break}
+     msg='已上榜 · 个人最佳 '+w.practice[id]+' 分';break}
     case 'huntScore':{
      const h=w.hunt;
      requireIt(h&&h.key===b.key&&t<h.until,'比赛已结束，本成绩仅计入练习');
-     requireIt(t-h.key>=14000&&Number.isInteger(b.n)&&b.n>=0&&b.n<=100,'成绩无效');
+     requireIt(t-h.key>=14000&&Number.isInteger(b.n)&&b.n>=0&&b.n<=300,'成绩无效');
      h.scores[id]=Math.max(h.scores[id]||0,b.n);
-     msg='已上榜 · 本轮最佳 '+h.scores[id]+' 只';break}
+     msg='已上榜 · 本轮最佳 '+h.scores[id]+' 分';break}
     case 'event':{
      requireIt(admin,'仅管理员可用');
      switch(b.kind){
-      case 'hunt':requireIt(!(w.hunt?.until>t),'抓鸡赛进行中');w.hunt={key:t,until:t+60000,scores:{}};break;
+            case 'quiz':{
+       const q=text(b.question,80),a=text(b.answer,50);requireIt(q&&a,'请填写题目和答案');
+       w.quiz={key:t,q,until:t+60000};secret.answer=a.toLowerCase();break}
+      case 'lockGame':requireIt(['all','chess','paint','spy','race','fight','hunt','board','coop','quiz'].includes(b.game));(w.locks||={})[b.game]=!!b.enabled;break;
+      case 'resetRanks':w.practice={};delete w.hunt;for(const u of Object.values(w.people))u.wins=0;break;
+      case 'resetRooms':w.rooms={};w.land={};delete w.quiz;delete w.boss;for(const u of Object.values(w.people))u.pos=0;break;
+      case 'hunt':
+requireIt(!(w.hunt?.until>t),'抓鸡赛进行中');w.hunt={key:t,until:t+60000,scores:{}};break;
       case 'endHunt':if(w.hunt)w.hunt.until=t;break;
       case 'endBoss':w.boss=null;break;
       case 'endPoll':w.poll=null;break;
@@ -153,12 +188,12 @@ export async function world(db,owner,id,b,admin,get,send){
      r.spy.ids.push(id);break;
     case 'spyStart':{
      const s=r.spy;requireIt(s&&!s.active&&s.ids.includes(id)&&s.ids.length>=3,'至少 3 人加入才能开始');
-     s.active=true;s.ends=t+600000;secret.words=pick(pairs);secret.who=pick(s.ids);break}
+     s.active=true;s.ends=t+600000;s.speak=t+90000;secret.words=pick(pairs);secret.who=pick(s.ids);break}
     case 'clue':{
-     const s=r.spy;requireIt(s?.active&&s.ids.includes(id)&&text(b.text,50),'请输入线索');s.clues[id]=text(b.text,50);break}
+     const s=r.spy;requireIt(s?.active&&s.ids.includes(id)&&text(b.text,50),'请输入线索');requireIt(t<=s.speak,'发言时间已到');s.clues[id]=text(b.text,50);break}
     case 'spyVote':{
      const s=r.spy;requireIt(s?.active&&s.ids.includes(id)&&s.ids.includes(b.target)&&b.target!==id,'请选择其他玩家');
-     s.votes[id]=b.target;
+     requireIt(t<s.ends,'本局已结束');s.votes[id]=b.target;
      if(Object.keys(s.votes).length===s.ids.length){
       const count=x=>Object.values(s.votes).filter(y=>y===x).length;
       const caught=s.ids.every(x=>x===secret.who||count(x)<count(secret.who));
@@ -170,7 +205,7 @@ export async function world(db,owner,id,b,admin,get,send){
     case 'stroke':{
      const g=r.paint;requireIt(g?.painter===id&&!g.result&&t<g.ends&&(!b.key||b.key===g.ends),'本轮绘画已结束');
      requireIt(Array.isArray(b.points)&&b.points.length<=240&&b.points.length%2===0&&b.points.every(v=>valid(v,501))&&g.lines.length<600,'画板已满，请清空后继续');
-     g.lines.push(b.points);break}
+     g.lines.push({points:b.points,color:/^#[0-9a-f]{6}$/i.test(b.color)?b.color:'#144939',size:[2,4,8,14,24].includes(b.size)?b.size:4,pen:text(b.pen,40)});break}
     case 'clear':requireIt(r.paint?.painter===id&&(!b.key||b.key===r.paint.ends)&&!r.paint.result&&t<r.paint.ends,'本轮绘画已结束');r.paint.lines=[];break;
     case 'guess':{
      const g=r.paint;requireIt(g&&!g.result&&t<g.ends&&(!b.key||b.key===g.ends),'本轮已结束，请等待下一题');

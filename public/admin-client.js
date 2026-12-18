@@ -4,6 +4,36 @@
  let page=0,busy=false,noteQuery='',latestPhotos=[],settingsDirty=false;
  const notice=text=>$('#admin-status').textContent=text;
  async function request(route,method='GET',body){const r=await fetch('/api/admin'+route,{method,credentials:'same-origin',headers:{'Content-Type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)}),signal:AbortSignal.timeout(25000)});const data=await r.json();if(r.status===401&&route!=='/login'){showLogin();throw Error('登录已过期，请重新登录')}if(!r.ok)throw Error(data.error||'操作失败');return data}
+ const say18=s=>$('#notice18').textContent=s;
+ async function desk18(body){
+  try{
+   const d=await request('/desk18',body?'PUT':'GET',body);
+   $('#stats18').textContent='近 30 秒 · 聊天 / 小世界在线 '+d.online+' 人 · 游戏互动 '+d.playing+' 人 · 已运行 '+d.up+' 分钟'+(d.to>Date.now()?' · 维护 '+new Date(d.from).toLocaleTimeString()+' 至 '+new Date(d.to).toLocaleTimeString():'');
+   if(body)say18('操作已完成')
+  }catch(e){say18(e.message)}
+ }
+ const buttons18={};
+ function update18(s){for(const k in buttons18)buttons18[k].textContent=buttons18[k].title+' · '+(s.locks?.[k]?'已暂停':'已开放')}
+ async function event18(kind,params={}){
+  try{const s=await request('/chat?mode=member','POST',{action:'world',op:'event',kind,...params});update18(s);say18(s.msg)}catch(e){say18(e.message)}
+ }
+ function add18(id,label,fn){const b=document.createElement('button');b.textContent=b.title=label;b.type='button';b.className='club-quiet';b.onclick=fn;$(id).append(b);return b}
+ for(const [k,label] of Object.entries({all:'课堂模式：小世界',chess:'五子棋',hunt:'抓鸡',paint:'绘画',spy:'卧底',fight:'对战',board:'大富翁',race:'打字',coop:'鸡窝',quiz:'抢答'})){
+  buttons18[k]=add18('#locks18',label,()=>event18('lockGame',{game:k,enabled:!buttons18[k].textContent.includes('已暂停')}))
+ }
+ for(const [kind,label] of Object.entries({chat:'主群消息',rank:'抓鸡榜',games:'小世界房间'}))for(const op of ['clear','undo']){
+  const title=(op==='clear'?'清空':'恢复')+label;
+  add18('#data18',title,()=>{if(confirm(title+'？这将替换当前记录。'))desk18({op,kind})})
+ }
+ $('#start18').onclick=()=>event18('quiz',{question:$('#ask18').value,answer:$('#ans18').value});
+ $('#vote18').onclick=()=>event18('poll',{text:$('#poll18').value});
+ $('#stop18').onclick=()=>event18('endPoll');
+ $('#schedule18').onclick=()=>desk18({op:'timer',delay:+$('#delay18').value,duration:+$('#duration18').value});
+ $('#cancel18').onclick=()=>desk18({op:'timer',delay:0,duration:0});
+ function stats18(){if(!document.hidden&&!$('#admin-panel').hidden){desk18();request('/chat?mode=member&action=world').then(update18).catch(e=>say18(e.message))}}
+ new MutationObserver(stats18).observe($('#admin-panel'),{attributes:true,attributeFilter:['hidden']});
+ setInterval(stats18,10000);
+
  function showLogin(){
   const panel=$('#admin-panel'), wasSignedIn=!panel.hidden;
   panel.hidden=true;

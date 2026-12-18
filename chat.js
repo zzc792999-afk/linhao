@@ -102,6 +102,10 @@ export function createChat(db,readJson){
       return send(200,{ok:true});
     }
     if(!admin&&reserved(clean(b.name).slice(0,16))&&!allowed(me)&&!get)return send(403,{error:'请重新输入网管昵称密码'});
+    const live=db.live18||={};
+    const now18=Date.now();
+    for(const k of Object.keys(live))if(now18-live[k].at>90000)delete live[k];
+    if(!admin)live[me]={at:now18,game:b.action==='world'&&!get&&b.op!=='event'?now18:live[me]?.game};
     if(b.action==='world'){
       if(!get&&!authenticated&&(await muted())[me]?.until>Date.now())return send(403,{error:'禁言期间暂不能参加互动'});
       if(!get&&JSON.stringify(b).length>6000)return fail('操作过长');
@@ -192,6 +196,12 @@ export function createChat(db,readJson){
       const list=await muted();
       const notices=dm?[]:(list.announcements||[]).filter(item=>item.room===room);
       const history=messages.map(m=>visible(m,me)).concat(notices).sort((a,b)=>a.time-b.time).slice(-200);
+      if(!dm&&room==='main'){
+       const reads=db.reads18||=new Map();
+       if(b.seen==='1'&&history.length)reads.set(me,history[history.length-1].time);
+       if(reads.size>200)reads.delete(reads.keys().next().value);
+       for(const m of history)if(m.mine)m.readCount=Array.from(reads).filter(([k,time])=>k!==me&&time>=m.time).length;
+      }
       const pinned=dm?null:messages.slice().reverse().find(m=>m.system);
       return send(200,{pinned:pinned?{id:pinned.id,text:pinned.text}:null,messages:history,until:list[me]?.until||0});
     }
@@ -239,7 +249,7 @@ export function createChat(db,readJson){
         }
         if(!name||name.length>16||text.length>500||(!text&&!media&&!file))return fail('请填写昵称和消息，消息最多 500 字');
         if(media&&(media.length>820000||!/^data:(image\/(jpeg|png|webp|gif)|audio\/(webm|ogg|mpeg|wav|mp4|x-wav));base64,[a-z0-9+/]+=*$/i.test(media)))return fail('文件格式不支持或超过 600 KB');
-        message={id:randomUUID(),author:me,name,...(text==='/掷骰子'&&!media&&!file?{die:randomInt(1,7),text:''}:{text}),time:Date.now(),media,file,
+        message={id:randomUUID(),author:me,name,face:['🐼','🐥','🐧','🐸','🦊','🐱'].includes(b.face)?b.face:'',...(text==='/猜拳'&&!media&&!file?{hand18:randomInt(1,4),text:''}:text==='/掷骰子'&&!media&&!file?{die:randomInt(1,7),text:''}:{text}),time:Date.now(),media,file,
           reply:messages.find(m=>m.id===b.reply)?.id,mention:validId(b.mention)?b.mention:null};
         if(dm){
           for(const id of members){
